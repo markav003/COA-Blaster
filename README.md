@@ -50,3 +50,19 @@ The token lives only in the app's settings on the tablet, never in this repo.
 
 The webviews are inspectable: open `chrome://inspect` in Chrome on the PC while the emulator runs.
 Logs in the `flutter run` console are prefixed with `[wall]`.
+
+## Putting it on the Tab A7
+
+1. On the tablet: Settings > About tablet > Software information, tap **Build number** 7 times,
+   then Settings > Developer options > turn on **USB debugging**.
+2. Plug it into the PC, accept the "Allow USB debugging" prompt on the tablet.
+3. `flutter devices` should list the SM-T500. Then `flutter run --release -d <its id>`
+   (or `flutter build apk --release` and `flutter install -d <its id>`).
+4. Samsung kills background apps aggressively: add COA Blaster to the battery
+   "Never sleeping apps" list, and turn on battery protection (stop charging at 85%) since it stays plugged in.
+5. Turn on Do Not Disturb so notifications don't pop over the wall.
+
+## App icon
+
+Source SVGs are in `assets/icon/` (foreground and background layers of the adaptive icon).
+Re-render with `rsvg-convert` if you edit them; the generated PNGs live in `android/app/src/main/res/mipmap-*`.
