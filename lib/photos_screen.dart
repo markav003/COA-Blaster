@@ -42,7 +42,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('Delete $n photo${n == 1 ? '' : 's'}?'),
-        content: const Text('They are removed from the tablet for good. '
+        content: const Text('They are removed from the tablet for good. The sender is not told. '
             'To keep them but take them off the wall, use hide instead.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
@@ -122,7 +122,9 @@ class _PhotosScreenState extends State<PhotosScreen> {
           ),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 12),
-            child: Text('Tap a photo to take it off or put it back on the wall. Hold to select several.',
+            child: Text(
+                'Tap a photo to take it off or put it back on the wall. Hold to select several, then hide, '
+                'show, or delete for good. Senders are never told.',
                 style: TextStyle(color: Colors.white54)),
           ),
           const SizedBox(height: 8),
