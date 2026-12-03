@@ -118,11 +118,22 @@ class PhotoInbox {
   final PhotoLibrary library;
   final void Function(String) log;
 
+  // settings and the frame both poll; only one may run at a time or messages get handled twice
+  static bool _busy = false;
+
   // returns the ids of photos that were added
   Future<List<String>> poll() async {
     final token = store.botToken.trim();
-    if (token.isEmpty) return const [];
-    final tg = TelegramClient(token);
+    if (token.isEmpty || _busy) return const [];
+    _busy = true;
+    try {
+      return await _poll(TelegramClient(token));
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<List<String>> _poll(TelegramClient tg) async {
     final j = await tg.call('getUpdates', {
       'offset': '${store.tgOffset}',
       'timeout': '0',
