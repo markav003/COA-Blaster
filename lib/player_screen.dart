@@ -13,18 +13,26 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'config.dart';
 import 'harvester.dart';
-import 'motion.dart';
+import 'photos.dart';
 import 'pool.dart';
 import 'settings_screen.dart';
+import 'sleep_guard.dart';
 import 'store.dart';
 import 'web.dart';
 
 // a pause left on the wall shouldn't freeze it forever
 const _autoResumeAfter = Duration(minutes: 5);
-const _screen = MethodChannel('coa/screen');
 
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key});
+  const PlayerScreen({
+    super.key,
+    required this.store,
+    required this.library,
+    required this.onModeChanged,
+  });
+  final Store store;
+  final PhotoLibrary library;
+  final VoidCallback onModeChanged;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -53,11 +61,18 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   IconData? _flash;
   Timer? _flashTimer;
 
-  MotionSensor? _motion;
-  bool _asleep = false;
-  bool _inSettings = false;
-  DateTime _lastActivity = DateTime.now();
-  DateTime _scoreUiAt = DateTime.now();
+  late final SleepGuard _guard = SleepGuard(
+    onSleep: () => _send('pause'),
+    onWake: () {
+      _lastProgress = DateTime.now();
+      if (!_userPaused) _send('play');
+      _refreshUi();
+    },
+    onLog: _say,
+    onTick: () {
+      if (_store?.debug ?? false) _refreshUi();
+    },
+  );
 
   bool _harvesting = false;
   String _harvestNote = '';
@@ -78,7 +93,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _watchdog?.cancel();
     _refresh?.cancel();
     _flashTimer?.cancel();
-    _motion?.stop();
+    _guard.dispose();
+    // stop audio right away instead of waiting for the webviews to be collected
+    _player.loadHtmlString('<html></html>').ignore();
+    _harvester.controller.loadHtmlString('<html></html>').ignore();
     super.dispose();
   }
 
@@ -86,17 +104,17 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // only on paused: the camera permission dialog makes the app briefly "inactive"
     if (state == AppLifecycleState.paused) {
-      _motion?.stop();
+      _guard.pauseCamera();
     } else if (state == AppLifecycleState.resumed) {
       WakelockPlus.enable();
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      _applyMotion();
-      if (!_userPaused && !_asleep) _send('play');
+      _guard.apply();
+      if (!_userPaused && !_guard.asleep) _send('play');
     }
   }
 
   Future<void> _boot() async {
-    final store = await Store.open();
+    final store = widget.store;
     _store = store;
     await WakelockPlus.enable();
     await _applyOrientation();
@@ -115,64 +133,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _watchdog = Timer.periodic(const Duration(seconds: 5), (_) => _checkHealth());
     _scheduleRefresh();
     _harvestAll();
-    _applyMotion();
-  }
-
-  // ---------- sleep / wake ----------
-
-  Future<void> _applyMotion() async {
-    final s = _store;
-    if (s == null) return;
-    if (!s.motionSleep) {
-      if (_motion != null) {
-        await _motion!.stop();
-        _motion = null;
-        _say('motion sleep off');
-      }
-      if (_asleep) _wake('motion sleep turned off');
-      return;
-    }
-    final m = _motion ??= MotionSensor(onMotion: _onMotion, onScore: _onScore);
-    m.threshold = sensitivityThresholds[s.sensitivity] ?? 3;
-    if (!m.running) {
-      await m.start();
-      _lastActivity = DateTime.now();
-      _say('motion: ${m.status}');
-    }
-  }
-
-  void _onMotion() {
-    _lastActivity = DateTime.now();
-    if (_asleep) _wake('motion');
-  }
-
-  void _onScore(double _) {
-    // the debug panel doesn't need 2-3 rebuilds a second
-    if (DateTime.now().difference(_scoreUiAt).inMilliseconds > 1000) {
-      _scoreUiAt = DateTime.now();
-      if (_store?.debug ?? false) _refreshUi();
-    }
-  }
-
-  void _markActivity() => _lastActivity = DateTime.now();
-
-  void _sleep() {
-    if (_asleep) return;
-    _asleep = true;
-    _send('pause');
-    _screen.invokeMethod('setBrightness', {'value': 0.0}).catchError((Object _) {});
-    _motion?.grace();
-    _say('sleeping');
-  }
-
-  void _wake(String why) {
-    if (!_asleep) return;
-    _asleep = false;
-    _lastActivity = _lastProgress = DateTime.now();
-    _screen.invokeMethod('setBrightness', {'value': -1.0}).catchError((Object _) {});
-    _motion?.grace();
-    if (!_userPaused) _send('play');
-    _say('awake ($why)');
+    _guard.attach(store);
   }
 
   // ---------- playback ----------
@@ -248,7 +209,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         _lastProgress = now;
         _say('ready ${_current?.id}');
         _send(_store!.muted ? 'mute' : 'unMute');
-        _send(_userPaused || _asleep ? 'pause' : 'play');
+        _send(_userPaused || _guard.asleep ? 'pause' : 'play');
       case 'onStateChange':
         final s = (value as num?)?.toInt() ?? -1;
         if (s != _state) _say('state ${_stateName(s)}');
@@ -301,15 +262,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   }
 
   void _checkHealth() {
-    if (_asleep || _inSettings) return;
-    final st = _store;
-    if (st != null &&
-        st.motionSleep &&
-        (_motion?.running ?? false) &&
-        DateTime.now().difference(_lastActivity).inSeconds >= st.sleepAfterSec) {
-      _sleep();
-      return;
-    }
+    if (_guard.asleep || _guard.suspended) return;
     final v = _current;
     if (v == null) {
       if (_bag.size > 0) _next();
@@ -341,7 +294,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   // ---------- touch controls ----------
 
   void _togglePause() {
-    _markActivity();
+    _guard.markActivity();
     if (_current == null) return;
     _userPaused = !_userPaused;
     _pausedAt = DateTime.now();
@@ -351,7 +304,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   }
 
   void _onSwipeEnd(DragEndDetails d) {
-    _markActivity();
+    _guard.markActivity();
     final v = d.primaryVelocity ?? 0;
     if (_dragDy < -60 || v < -500) {
       _flashIcon(Icons.keyboard_arrow_up);
@@ -427,17 +380,21 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     if (s == null) return;
     _send('pause');
     final before = List.of(s.accounts);
-    _inSettings = true;
+    _guard.suspended = true;
     final action = await Navigator.of(context).push<SettingsAction>(
-      MaterialPageRoute(builder: (_) => SettingsScreen(store: s)),
+      MaterialPageRoute(builder: (_) => SettingsScreen(store: s, library: widget.library)),
     );
-    _inSettings = false;
+    _guard.suspended = false;
+    if (action == SettingsAction.modeChanged) {
+      widget.onModeChanged();
+      return;
+    }
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     await _applyOrientation();
-    _markActivity();
+    _guard.markActivity();
     _scheduleRefresh();
     _rebuildBag();
-    await _applyMotion();
+    await _guard.apply();
 
     final added = s.accounts.where((a) => !before.contains(a)).toList();
     if (action == SettingsAction.harvestNow) {
@@ -455,7 +412,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       _send(s.muted ? 'mute' : 'unMute');
       if (!_userPaused) _send('play');
     }
-    if (action == SettingsAction.sleepNow) _sleep();
+    if (action == SettingsAction.sleepNow) _guard.sleep();
     _refreshUi();
   }
 
@@ -565,14 +522,14 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                   ),
                 ),
               ),
-            if ((s?.debug ?? true) && !_asleep)
+            if ((s?.debug ?? true) && !_guard.asleep)
               Positioned(left: 8, right: 8, bottom: 8, child: IgnorePointer(child: _debugPanel())),
             // asleep: black screen at minimum backlight, any tap wakes it
-            if (_asleep)
+            if (_guard.asleep)
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => _wake('tap'),
+                  onTap: () => _guard.wake('tap'),
                   child: const ColoredBox(color: Colors.black),
                 ),
               ),
@@ -590,14 +547,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
             '${_time.toStringAsFixed(0)}/${_duration.toStringAsFixed(0)}s';
     final pool = 'pool ${_bag.size} (left this round ${_bag.remaining})  '
         '${_harvesting ? 'harvesting...' : _harvestNote}';
-    final m = _motion;
-    final st = _store;
-    final motion = (m == null || st == null || !st.motionSleep)
-        ? 'motion sleep off'
-        : !m.running
-            ? 'motion: ${m.status}'
-            : 'motion ${m.lastScore.toStringAsFixed(1)}% (wakes over ${m.threshold}%)  '
-                'idle ${DateTime.now().difference(_lastActivity).inSeconds}s, sleeps at ${st.sleepAfterSec}s';
+    final motion = _guard.debugLine;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: const Color(0xB3000000),
