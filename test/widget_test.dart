@@ -50,6 +50,29 @@ void main() {
     expect(ids, {'2', '3'});
   });
 
+  test('history goes back, then forward through the same videos', () {
+    final h = PlayHistory();
+    for (final id in ['a', 'b', 'c']) {
+      h.push(VideoRef('x', id));
+    }
+    expect(h.back()?.id, 'b');
+    expect(h.back()?.id, 'a');
+    expect(h.back(), isNull);
+    expect(h.forward()?.id, 'b');
+    expect(h.forward()?.id, 'c');
+    expect(h.forward(), isNull);
+  });
+
+  test('history is capped', () {
+    final h = PlayHistory(cap: 3);
+    for (var i = 0; i < 10; i++) {
+      h.push(VideoRef('x', '$i'));
+    }
+    expect(h.back()?.id, '8');
+    expect(h.back()?.id, '7');
+    expect(h.canGoBack, isFalse);
+  });
+
   test('account input parsing', () {
     expect(normalizeAccount('@Committee.Of.Affairs'), 'committee.of.affairs');
     expect(normalizeAccount('https://www.tiktok.com/@committee.of.affairs?lang=en'),

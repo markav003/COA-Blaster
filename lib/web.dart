@@ -21,3 +21,10 @@ WebViewController makeController({Color background = Colors.black}) {
   }
   return c;
 }
+
+// tiktok tries to bounce into the app (intent://, snssdk1233://), which breaks the page
+NavigationDecision blockAppLinks(NavigationRequest req) {
+  final u = req.url;
+  final ok = u.startsWith('http') || u.startsWith('about:') || u.startsWith('data:');
+  return ok ? NavigationDecision.navigate : NavigationDecision.prevent;
+}

@@ -13,6 +13,12 @@ const seedIds = <String, List<String>>{
   ],
 };
 
+// fallback if the profile page doesn't expose the account's secUid
+const knownSecUids = <String, String>{
+  'committee.of.affairs':
+      'MS4wLjABAAAA6x1tDffZUdYCw1meCBwxbJwVAUKkUHOD30nJbsAIvbdo0-ez0LGrXJl3O-LXm7CY',
+};
+
 // the host page needs some origin; tiktok rate limits embeds per domain
 const hostBaseUrl = 'https://wallart.local/';
 

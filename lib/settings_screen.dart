@@ -77,7 +77,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text('@$a'),
-                subtitle: Text(_cacheLabel(a)),
+                subtitle: Text([_cacheLabel(a), _s.report(a)]
+                    .where((t) => t.isNotEmpty)
+                    .join('\n')),
                 trailing: IconButton(
                   icon: const Icon(Icons.delete_outline),
                   tooltip: 'Remove',

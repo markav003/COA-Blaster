@@ -1,6 +1,6 @@
 // Programmer: Mark Antonov
 // Date: 12/03/2026
-// description: full screen player that pulls random videos from the shuffle bag and advances when each one ends
+// description: full screen player that pulls random videos from the shuffle bag, with tap to pause and swipe for next/previous
 
 import 'dart:async';
 import 'dart:convert';
@@ -18,6 +18,9 @@ import 'settings_screen.dart';
 import 'store.dart';
 import 'web.dart';
 
+// a pause left on the wall shouldn't freeze it forever
+const _autoResumeAfter = Duration(minutes: 5);
+
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
 
@@ -28,6 +31,7 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver {
   Store? _store;
   final _bag = ShuffleBag();
+  final _history = PlayHistory();
   final _harvester = Harvester();
   final WebViewController _player = makeController();
   final _hostReady = Completer<void>();
@@ -40,6 +44,12 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   DateTime _loadedAt = DateTime.now();
   DateTime _lastProgress = DateTime.now();
   bool _triedMuted = false;
+
+  bool _userPaused = false;
+  DateTime _pausedAt = DateTime.now();
+  double _dragDy = 0;
+  IconData? _flash;
+  Timer? _flashTimer;
 
   bool _harvesting = false;
   String _harvestNote = '';
@@ -59,6 +69,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     WidgetsBinding.instance.removeObserver(this);
     _watchdog?.cancel();
     _refresh?.cancel();
+    _flashTimer?.cancel();
     super.dispose();
   }
 
@@ -67,7 +78,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     if (state == AppLifecycleState.resumed) {
       WakelockPlus.enable();
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      _send('play');
+      if (!_userPaused) _send('play');
     }
   }
 
@@ -87,7 +98,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
 
     _say('accounts: ${store.accounts.map((a) => '@$a').join(', ')}');
     _rebuildBag();
-    _playNext();
+    _next();
     _watchdog = Timer.periodic(const Duration(seconds: 5), (_) => _checkHealth());
     _scheduleRefresh();
     _harvestAll();
@@ -106,15 +117,30 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _bag.setAll(refs);
   }
 
-  Future<void> _playNext([String? why]) async {
+  // replays forward through history first, then draws something new
+  Future<void> _next([String? why]) async {
     if (why != null) _say('next: $why');
-    final v = _bag.next();
+    var v = _history.forward();
+    if (v == null) {
+      v = _bag.next();
+      if (v != null) _history.push(v);
+    }
+    await _load(v);
+  }
+
+  Future<void> _prev() async {
+    final v = _history.back();
+    if (v != null) await _load(v);
+  }
+
+  Future<void> _load(VideoRef? v) async {
     _current = v;
     _state = -1;
     _ready = false;
     _time = 0;
     _duration = 0;
     _triedMuted = false;
+    _userPaused = false;
     _loadedAt = _lastProgress = DateTime.now();
     if (v == null) {
       _say('no videos in the pool yet');
@@ -151,15 +177,15 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         _lastProgress = now;
         _say('ready ${_current?.id}');
         _send(_store!.muted ? 'mute' : 'unMute');
-        _send('play');
+        if (!_userPaused) _send('play');
       case 'onStateChange':
         final s = (value as num?)?.toInt() ?? -1;
         if (s != _state) _say('state ${_stateName(s)}');
         _state = s;
         if (s == 1) _lastProgress = now;
-        // ignore stray "ended" from the previous video right after a switch
+        // ignore a stray "ended" from the previous video right after a switch
         if (s == 0 && now.difference(_loadedAt).inSeconds >= 2) {
-          _playNext();
+          _next();
           return;
         }
       case 'onCurrentTime':
@@ -190,7 +216,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       // deleted or private video, drop it for good
       _store!.removeId(v.account, v.id);
       _bag.remove(v);
-      _playNext('invalid video removed');
+      _next('invalid video removed');
     } else if (code == 3002 && !_triedMuted) {
       _triedMuted = true;
       _say('autoplay blocked, retrying muted');
@@ -198,7 +224,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       _send('play');
     } else {
       Future<void>.delayed(const Duration(seconds: 2), () {
-        if (_current == v) _playNext('error $code');
+        if (_current == v) _next('error $code');
       });
     }
   }
@@ -206,23 +232,61 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   void _checkHealth() {
     final v = _current;
     if (v == null) {
-      if (_bag.size > 0) _playNext();
+      if (_bag.size > 0) _next();
       return;
     }
     final now = DateTime.now();
+    if (_userPaused) {
+      if (now.difference(_pausedAt) > _autoResumeAfter) {
+        _say('auto-resume after pause');
+        _togglePause();
+      }
+      return;
+    }
     final sinceLoad = now.difference(_loadedAt).inSeconds;
     final idle = now.difference(_lastProgress).inSeconds;
     if (!_ready && sinceLoad > 25) {
-      _playNext('never became ready');
+      _next('never became ready');
     } else if (_duration > 0 && _time >= _duration - 0.4 && idle >= 3) {
-      _playNext('ended (no event)');
+      _next('ended (no event)');
     } else if (_state == 2 && idle > 5) {
       _send('play');
     } else if (_ready && idle > 30) {
-      _playNext('stalled ${idle}s');
+      _next('stalled ${idle}s');
     } else if (sinceLoad > 900) {
-      _playNext('over 15 min');
+      _next('over 15 min');
     }
+  }
+
+  // ---------- touch controls ----------
+
+  void _togglePause() {
+    if (_current == null) return;
+    _userPaused = !_userPaused;
+    _pausedAt = DateTime.now();
+    _lastProgress = DateTime.now();
+    _send(_userPaused ? 'pause' : 'play');
+    _refreshUi();
+  }
+
+  void _onSwipeEnd(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (_dragDy < -60 || v < -500) {
+      _flashIcon(Icons.keyboard_arrow_up);
+      _next();
+    } else if ((_dragDy > 60 || v > 500) && _history.canGoBack) {
+      _flashIcon(Icons.keyboard_arrow_down);
+      _prev();
+    }
+    _dragDy = 0;
+  }
+
+  void _flashIcon(IconData icon) {
+    _flashTimer?.cancel();
+    setState(() => _flash = icon);
+    _flashTimer = Timer(const Duration(milliseconds: 600), () {
+      if (mounted) setState(() => _flash = null);
+    });
   }
 
   // ---------- harvesting ----------
@@ -234,27 +298,33 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
 
   Future<void> _harvestAll({List<String>? only}) async {
     final s = _store;
-    if (s == null || _harvesting) return;
+    if (s == null) return;
+    if (_harvesting) {
+      _say('harvest already running');
+      return;
+    }
     _harvesting = true;
     _refreshUi();
     final notes = <String>[];
+    var captcha = false;
     for (final a in only ?? s.accounts) {
       _say('harvesting @$a');
-      var r = await _harvester.harvest(a, desktop: true, log: _say);
-      if (r.ids.isEmpty) {
-        _say('desktop view got 0, trying mobile view');
-        r = await _harvester.harvest(a, desktop: false, log: _say);
-      }
+      final r = await _harvester.harvest(a, knownSecUid: knownSecUids[a], log: _say);
+      captcha = captcha || r.captcha;
       if (!s.accounts.contains(a)) continue;
       final cached = s.idsFor(a);
       final merged = {...cached, ...r.ids};
       await s.saveIds(a, merged);
-      notes.add('@$a ${r.ids.length} found/${merged.length - cached.length} new'
-          '${r.captcha ? ' CAPTCHA' : ''}${r.loginWall ? ' LOGIN' : ''}');
+      await s.setReport(a, r.report);
+      _say('@$a: ${r.report}');
+      notes.add('@$a ${merged.length} (+${merged.length - cached.length})');
       _rebuildBag();
     }
     _harvestNote = notes.join(' · ');
     _say('harvest done: $_harvestNote');
+    if (captcha) {
+      _say('CAPTCHA: hold 2s > Log in to TikTok > person icon, solve it, then Refresh video lists now');
+    }
     _harvesting = false;
     _refreshUi();
   }
@@ -294,10 +364,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     if (action == SettingsAction.cacheCleared ||
         cur == null ||
         !s.accounts.contains(cur.account)) {
-      _playNext('settings changed');
+      _next('settings changed');
     } else {
       _send(s.muted ? 'mute' : 'unMute');
-      _send('play');
+      if (!_userPaused) _send('play');
     }
     _refreshUi();
   }
@@ -365,11 +435,25 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         body: Stack(
           children: [
             if (peek) ...[playerView, harvesterView] else ...[harvesterView, playerView],
-            // swallows every touch so visitors can't poke tiktok; hold 2s for settings
+            // only these gestures reach the app; nothing passes through to tiktok
             Positioned.fill(
               child: RawGestureDetector(
                 behavior: HitTestBehavior.opaque,
                 gestures: {
+                  TapGestureRecognizer:
+                      GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                    TapGestureRecognizer.new,
+                    (r) => r.onTap = _togglePause,
+                  ),
+                  VerticalDragGestureRecognizer:
+                      GestureRecognizerFactoryWithHandlers<VerticalDragGestureRecognizer>(
+                    VerticalDragGestureRecognizer.new,
+                    (r) {
+                      r.onStart = (_) => _dragDy = 0;
+                      r.onUpdate = (d) => _dragDy += d.delta.dy;
+                      r.onEnd = _onSwipeEnd;
+                    },
+                  ),
                   LongPressGestureRecognizer:
                       GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
                     () => LongPressGestureRecognizer(duration: const Duration(seconds: 2)),
@@ -379,6 +463,21 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                 child: const SizedBox.expand(),
               ),
             ),
+            if (_userPaused || _flash != null)
+              Center(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: Color(0x88000000),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Icon(_flash ?? Icons.pause, size: 56, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ),
             if (s?.debug ?? true)
               Positioned(left: 8, right: 8, bottom: 8, child: IgnorePointer(child: _debugPanel())),
           ],
@@ -391,7 +490,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     final c = _current;
     final head = c == null
         ? 'no video'
-        : '@${c.account}  ${c.id}  ${_stateName(_state)}  '
+        : '@${c.account}  ${c.id}  ${_userPaused ? 'PAUSED' : _stateName(_state)}  '
             '${_time.toStringAsFixed(0)}/${_duration.toStringAsFixed(0)}s';
     final pool = 'pool ${_bag.size} (left this round ${_bag.remaining})  '
         '${_harvesting ? 'harvesting...' : _harvestNote}';
@@ -403,7 +502,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       child: Padding(
         padding: const EdgeInsets.all(8),
         child: Text(
-          [head, pool, ..._log, 'hold anywhere 2s for settings'].join('\n'),
+          [head, pool, ..._log, 'tap pause · swipe up next · swipe down back · hold 2s settings']
+              .join('\n'),
           style: const TextStyle(color: Colors.white, fontSize: 11, fontFamily: 'monospace'),
         ),
       ),
