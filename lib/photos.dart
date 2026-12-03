@@ -17,6 +17,8 @@ class PhotoItem {
     this.caption = '',
     required this.addedAt,
     this.hidden = false,
+    this.chatId = 0,
+    this.messageId = 0,
   });
 
   // telegram's file_unique_id, also used to skip duplicates
@@ -27,6 +29,9 @@ class PhotoItem {
   final String caption;
   final int addedAt;
   bool hidden;
+  // where the photo came from, so reactions can reply to it
+  final int chatId;
+  final int messageId;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -36,6 +41,8 @@ class PhotoItem {
         'caption': caption,
         'addedAt': addedAt,
         'hidden': hidden,
+        'chatId': chatId,
+        'messageId': messageId,
       };
 
   factory PhotoItem.fromJson(Map<String, dynamic> j) => PhotoItem(
@@ -46,6 +53,8 @@ class PhotoItem {
         caption: '${j['caption'] ?? ''}',
         addedAt: (j['addedAt'] as num?)?.toInt() ?? 0,
         hidden: j['hidden'] == true,
+        chatId: (j['chatId'] as num?)?.toInt() ?? 0,
+        messageId: (j['messageId'] as num?)?.toInt() ?? 0,
       );
 }
 
