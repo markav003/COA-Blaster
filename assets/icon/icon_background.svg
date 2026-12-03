@@ -1,19 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <radialGradient id="sky" cx="50%" cy="48%" r="70%">
-      <stop offset="0" stop-color="#3a7fe0"/>
-      <stop offset="0.45" stop-color="#1d4aa8"/>
-      <stop offset="1" stop-color="#0a1a48"/>
+    <radialGradient id="bg" cx="50%" cy="50%" r="70%">
+      <stop offset="0" stop-color="#2556be"/>
+      <stop offset="1" stop-color="#0f2766"/>
     </radialGradient>
-    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="28"/></filter>
-    <filter id="ember" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3"/></filter>
   </defs>
-  <rect width="1024" height="1024" fill="url(#sky)"/>
-  <radialGradient id="vig" cx="50%" cy="50%" r="72%"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.35"/></radialGradient>
-  <rect width="1024" height="1024" fill="url(#vig)"/>
-  <g fill="#ffc94a" filter="url(#ember)">
-    <circle cx="170" cy="300" r="7" opacity="0.7"/><circle cx="860" cy="250" r="5" opacity="0.6"/>
-    <circle cx="880" cy="640" r="8" opacity="0.5"/><circle cx="140" cy="720" r="6" opacity="0.6"/>
-    <circle cx="300" cy="900" r="5" opacity="0.5"/><circle cx="760" cy="920" r="6" opacity="0.5"/>
-  </g>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
 </svg>
