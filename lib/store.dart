@@ -1,0 +1,67 @@
+// Programmer: Mark Antonov
+// Date: 12/03/2026
+// description: persisted settings and the per-account video id cache
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'config.dart';
+
+class Store {
+  Store._(this._p);
+  final SharedPreferences _p;
+
+  static Future<Store> open() async =>
+      Store._(await SharedPreferences.getInstance());
+
+  List<String> get accounts {
+    final a = _p.getStringList('accounts');
+    return (a == null || a.isEmpty) ? List.of(defaultAccounts) : a;
+  }
+
+  Future<void> setAccounts(List<String> v) => _p.setStringList('accounts', v);
+
+  Set<String> idsFor(String account) =>
+      (_p.getStringList('ids:$account') ?? const <String>[]).toSet();
+
+  Future<void> saveIds(String account, Set<String> ids) async {
+    await _p.setStringList('ids:$account', ids.toList());
+    await _p.setInt('harvested:$account', DateTime.now().millisecondsSinceEpoch);
+  }
+
+  DateTime? harvestedAt(String account) {
+    final t = _p.getInt('harvested:$account');
+    return t == null ? null : DateTime.fromMillisecondsSinceEpoch(t);
+  }
+
+  Future<void> removeId(String account, String id) {
+    final ids = idsFor(account)..remove(id);
+    return _p.setStringList('ids:$account', ids.toList());
+  }
+
+  Future<void> clearCache() async {
+    final keys = _p
+        .getKeys()
+        .where((k) => k.startsWith('ids:') || k.startsWith('harvested:'))
+        .toList();
+    for (final k in keys) {
+      await _p.remove(k);
+    }
+  }
+
+  bool get muted => _p.getBool('muted') ?? false;
+  set muted(bool v) => _p.setBool('muted', v);
+
+  // on by default while we're testing
+  bool get debug => _p.getBool('debug') ?? true;
+  set debug(bool v) => _p.setBool('debug', v);
+
+  bool get showHarvester => _p.getBool('showHarvester') ?? false;
+  set showHarvester(bool v) => _p.setBool('showHarvester', v);
+
+  // auto, portrait, landscape
+  String get orientation => _p.getString('orientation') ?? 'auto';
+  set orientation(String v) => _p.setString('orientation', v);
+
+  int get refreshHours => _p.getInt('refreshHours') ?? 6;
+  set refreshHours(int v) => _p.setInt('refreshHours', v);
+}
