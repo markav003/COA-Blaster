@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="46%" r="72%">
+      <stop offset="0" stop-color="#8ff0ff"/>
+      <stop offset="0.35" stop-color="#3fa2ff"/>
+      <stop offset="0.75" stop-color="#4a3fe0"/>
+      <stop offset="1" stop-color="#3a1696"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <g transform="translate(512 470)" fill="#ffffff" opacity="0.13">
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(0)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(30)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(60)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(90)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(120)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(150)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(180)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(210)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(240)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(270)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(300)"/>
+    <path d="M0 0 L-60 -900 L60 -900 Z" transform="rotate(330)"/>
+  </g>
+</svg>

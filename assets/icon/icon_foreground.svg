@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe27a"/>
+      <stop offset="0.45" stop-color="#ffb52e"/>
+      <stop offset="1" stop-color="#f07a12"/>
+    </linearGradient>
+    <linearGradient id="pic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7b3cff"/>
+      <stop offset="0.45" stop-color="#ff6fd0"/>
+      <stop offset="0.72" stop-color="#ffb347"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#29d6e6"/>
+      <stop offset="1" stop-color="#1689c9"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c9bdb2"/>
+      <stop offset="0.5" stop-color="#a49789"/>
+      <stop offset="1" stop-color="#8c7f73"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0.6" stop-color="#ffcf4a" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ffcf4a" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="inner"><rect x="296" y="316" width="432" height="432" rx="10"/></clipPath>
+    <!-- the head may break out over the top of the frame -->
+    <clipPath id="popout"><rect x="296" y="120" width="432" height="628"/></clipPath>
+    <clipPath id="headclip">
+      <path d="M400 318 Q400 292 430 290 L594 290 Q624 292 624 318 L630 560 Q632 640 600 676 L424 676 Q392 640 394 560 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- legendary glow -->
+  <rect x="190" y="210" width="644" height="644" rx="80" fill="url(#glow)"/>
+
+  <!-- frame -->
+  <g stroke="#1a1238" stroke-width="14" stroke-linejoin="round">
+    <rect x="242" y="262" width="540" height="540" rx="30" fill="url(#gold)"/>
+    <rect x="296" y="316" width="432" height="432" rx="10" fill="#c45a0c"/>
+  </g>
+  <!-- frame bevel highlights -->
+  <path d="M262 290 Q262 280 272 280 L752 280" fill="none" stroke="#fff3b8" stroke-width="10" stroke-linecap="round" opacity="0.9"/>
+  <path d="M260 300 L260 770" fill="none" stroke="#fff3b8" stroke-width="10" stroke-linecap="round" opacity="0.6"/>
+  <path d="M764 300 L764 780 Q764 786 758 786 L280 786" fill="none" stroke="#b5520a" stroke-width="10" stroke-linecap="round" opacity="0.7"/>
+
+  <!-- picture -->
+  <g clip-path="url(#inner)">
+    <rect x="296" y="316" width="432" height="432" fill="url(#pic)"/>
+    <circle cx="626" cy="560" r="62" fill="#fff1a8"/>
+    <circle cx="626" cy="560" r="62" fill="none" stroke="#ffd36b" stroke-width="10"/>
+    <g fill="#ffffff" stroke="#1a1238" stroke-width="8" stroke-linejoin="round">
+      <path d="M318 410 Q318 384 346 386 Q356 362 384 370 Q404 356 420 378 Q446 378 444 402 Z"/>
+      <path d="M612 380 Q612 360 634 362 Q644 344 666 352 Q684 342 694 362 Q716 364 712 384 Z"/>
+    </g>
+    <rect x="296" y="600" width="432" height="60" fill="url(#sea)"/>
+    <path d="M296 612 Q340 604 380 612 T470 612 T560 612 T650 612 T740 612" fill="none" stroke="#bff6ff" stroke-width="6" stroke-linecap="round"/>
+    <path d="M286 760 L286 668 Q400 620 512 640 Q624 620 738 668 L738 760 Z" fill="#3fd36b" stroke="#1a1238" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M286 760 L286 700 Q400 664 512 680 Q624 664 738 700 L738 760 Z" fill="#26a84f"/>
+  </g>
+
+  <!-- moai, clipped so it sits in the picture but pops out over the top border -->
+  <g clip-path="url(#popout)" stroke="#1a1238" stroke-width="13" stroke-linejoin="round" stroke-linecap="round">
+    <!-- shoulders -->
+    <path d="M376 690 L648 690 Q690 720 700 770 L324 770 Q334 720 376 690 Z" fill="#8f8276"/>
+    <!-- ears -->
+    <path d="M402 420 Q366 422 364 472 L366 584 Q370 618 398 610 Z" fill="#9a8d80"/>
+    <path d="M622 420 Q658 422 660 472 L658 584 Q654 618 626 610 Z" fill="#83766b"/>
+    <!-- head -->
+    <path d="M400 318 Q400 292 430 290 L594 290 Q624 292 624 318 L630 560 Q632 640 600 676 L424 676 Q392 640 394 560 Z" fill="url(#stone)"/>
+  </g>
+
+  <!-- cel shading and face details, inside the head -->
+  <g clip-path="url(#headclip)">
+    <path d="M566 290 L640 290 L640 690 L572 690 Q604 600 590 430 Z" fill="#6f635a" opacity="0.55"/>
+    <path d="M404 300 L428 300 L424 660 L404 640 Z" fill="#e8dfd6" opacity="0.5"/>
+    <!-- stone specks -->
+    <g fill="#6f635a" opacity="0.5">
+      <circle cx="430" cy="340" r="5"/><circle cx="584" cy="352" r="4"/><circle cx="446" cy="520" r="4"/>
+      <circle cx="590" cy="628" r="5"/><circle cx="420" cy="600" r="3"/><circle cx="604" cy="470" r="3"/>
+    </g>
+  </g>
+  <g stroke="#1a1238" stroke-linejoin="round" stroke-linecap="round">
+    <!-- brow ridge with deep sockets underneath -->
+    <path d="M412 396 Q512 360 612 396 L608 420 Q512 398 416 420 Z" fill="#b6a99c" stroke-width="10"/>
+    <ellipse cx="462" cy="440" rx="40" ry="17" fill="#3a302c" stroke="none"/>
+    <ellipse cx="562" cy="440" rx="40" ry="17" fill="#3a302c" stroke="none"/>
+    <!-- nose -->
+    <path d="M496 410 L528 410 L550 548 Q554 570 534 572 L490 572 Q470 570 474 548 Z" fill="#b3a598" stroke-width="10"/>
+    <path d="M520 414 L540 548 Q544 566 532 568 L512 568 Z" fill="#7d7065" stroke="none" opacity="0.6"/>
+    <path d="M486 560 Q494 552 502 560" fill="none" stroke-width="7"/>
+    <path d="M522 560 Q530 552 538 560" fill="none" stroke-width="7"/>
+    <!-- pursed lips -->
+    <path d="M458 604 Q512 590 566 604 Q512 622 458 604 Z" fill="#5a4e47" stroke-width="9"/>
+    <!-- chin line -->
+    <path d="M462 650 Q512 664 562 650" fill="none" stroke-width="7" opacity="0.7"/>
+  </g>
+
+  <!-- pukao (red stone topknot) -->
+  <g stroke="#1a1238" stroke-width="13" stroke-linejoin="round">
+    <path d="M422 244 L422 296 Q512 330 602 296 L602 244 Z" fill="#c7472e"/>
+    <ellipse cx="512" cy="244" rx="90" ry="28" fill="#e86a45"/>
+  </g>
+  <path d="M440 262 L440 300" stroke="#ff9a76" stroke-width="10" stroke-linecap="round" opacity="0.8"/>
+  <path d="M572 270 L572 306 Q588 302 596 296 L596 262 Z" fill="#8f2e1d" opacity="0.6"/>
+
+  <!-- sparkles -->
+  <g fill="#ffffff" stroke="#1a1238" stroke-width="6" stroke-linejoin="round">
+    <path d="M258 236 L268 262 L294 272 L268 282 L258 308 L248 282 L222 272 L248 262 Z"/>
+    <path d="M770 226 L777 244 L795 251 L777 258 L770 276 L763 258 L745 251 L763 244 Z"/>
+    <path d="M772 770 L780 792 L802 800 L780 808 L772 830 L764 808 L742 800 L764 792 Z"/>
+  </g>
+</svg>
