@@ -347,7 +347,13 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     var captcha = false;
     for (final a in only ?? s.accounts) {
       _say('harvesting @$a');
-      final r = await _harvester.harvest(a, knownSecUid: knownSecUids[a], log: _say);
+      final saved = s.secUidFor(a);
+      final r = await _harvester.harvest(
+        a,
+        knownSecUid: saved.isNotEmpty ? saved : knownSecUids[a],
+        log: _say,
+      );
+      if (r.secUid.isNotEmpty && r.secUid != saved) await s.setSecUid(a, r.secUid);
       captcha = captcha || r.captcha;
       if (!s.accounts.contains(a)) continue;
       final cached = s.idsFor(a);

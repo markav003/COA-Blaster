@@ -35,6 +35,10 @@ class Store {
     return t == null ? null : DateTime.fromMillisecondsSinceEpoch(t);
   }
 
+  // tiktok's internal account id; survives clearing the video cache
+  String secUidFor(String account) => _p.getString('sec:$account') ?? '';
+  Future<void> setSecUid(String account, String v) => _p.setString('sec:$account', v);
+
   // one line describing how the last harvest went, shown in settings
   String report(String account) => _p.getString('report:$account') ?? '';
   Future<void> setReport(String account, String v) => _p.setString('report:$account', v);
