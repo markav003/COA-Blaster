@@ -351,6 +351,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       final r = await _harvester.harvest(
         a,
         knownSecUid: saved.isNotEmpty ? saved : knownSecUids[a],
+        known: s.idsFor(a),
         log: _say,
       );
       if (r.secUid.isNotEmpty && r.secUid != saved) await s.setSecUid(a, r.secUid);

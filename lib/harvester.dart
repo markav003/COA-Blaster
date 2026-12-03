@@ -22,13 +22,16 @@ class HarvestResult {
 }
 
 // runs inside tiktok.com so the page's own sdk signs the requests and cookies apply.
-// __ACCOUNT__, __FALLBACK_SECUID__ and __MAX__ are filled in from dart
+// __ACCOUNT__, __FALLBACK_SECUID__, __KNOWN__ and __MAX__ are filled in from dart
 const _apiJs = r'''
 (function () {
   if (window.__coa && !window.__coa.done) return 'running';
-  var st = window.__coa = { done: false, ids: [], pages: 0, mode: '', err: [], secUid: '', secFrom: '' };
+  var st = window.__coa = { done: false, ids: [], pages: 0, mode: '', err: [], secUid: '', secFrom: '', upToDate: false };
   var want = __ACCOUNT__;
   var fallback = __FALLBACK_SECUID__;
+  // ids already cached; once a whole page is old news, the rest is too (lists run newest first)
+  var known = __KNOWN__;
+  var incremental = Object.keys(known).length > 0;
   var seen = {};
   var base = null;
   function fromData(d) {
@@ -57,13 +60,22 @@ const _apiJs = r'''
     for (k in extra) p[k] = String(extra[k]);
     return path + '?' + new URLSearchParams(p).toString();
   }
+  // returns how many items on the page were not cached before
   function take(items) {
+    var fresh = 0;
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
-      if (!it || !it.id || it.imagePost || seen[it.id]) continue;
+      if (!it || !it.id) continue;
+      if (!known[it.id]) fresh++;
+      if (it.imagePost || seen[it.id]) continue;
       seen[it.id] = 1;
       st.ids.push(String(it.id));
     }
+    return fresh;
+  }
+  function caughtUp(items, fresh) {
+    if (incremental && items.length && fresh === 0) { st.upToDate = true; return true; }
+    return false;
   }
   async function getJson(u) {
     var r = await fetch(u, { credentials: 'include' });
@@ -81,7 +93,7 @@ const _apiJs = r'''
       var j = await getJson(url('/api/creator/item_list/', { count: 15, cursor: cursor, type: 1 }));
       st.pages++;
       var items = j.itemList || [];
-      take(items);
+      if (caughtUp(items, take(items))) break;
       var old = cursor;
       var last = items.length ? items[items.length - 1].createTime : 0;
       cursor = last ? last * 1000 : 0;
@@ -97,7 +109,7 @@ const _apiJs = r'''
       var j = await getJson(url('/api/post/item_list/', { count: 35, cursor: cursor, coverFormat: 2 }));
       st.pages++;
       if (!j.itemList) { if (st.pages === 1) throw new Error('no itemList'); break; }
-      take(j.itemList);
+      if (caughtUp(j.itemList, take(j.itemList))) break;
       if (!j.hasMore || !j.cursor || String(j.cursor) === cursor) break;
       cursor = String(j.cursor);
       await pause();
@@ -136,7 +148,7 @@ const _pollJs = '''
 JSON.stringify(window.__coa ? {
   done: window.__coa.done, n: window.__coa.ids.length, pages: window.__coa.pages,
   mode: window.__coa.mode, err: window.__coa.err.join('; '),
-  secUid: window.__coa.secUid, secFrom: window.__coa.secFrom
+  secUid: window.__coa.secUid, secFrom: window.__coa.secFrom, upToDate: window.__coa.upToDate
 } : null)
 ''';
 
@@ -183,6 +195,7 @@ class Harvester {
   Future<HarvestResult> harvest(
     String account, {
     String? knownSecUid,
+    Set<String> known = const {},
     void Function(String)? log,
   }) async {
     if (_busy) return HarvestResult({}, report: 'skipped, already harvesting');
@@ -197,7 +210,7 @@ class Harvester {
       await _loaded!.future.timeout(const Duration(seconds: 30), onTimeout: () {});
       await Future<void>.delayed(const Duration(seconds: 3));
 
-      final api = await _viaApi(account, knownSecUid, log);
+      final api = await _viaApi(account, knownSecUid, known, log);
       ids.addAll(api.ids);
       notes.add(api.note);
       secUid = api.secUid;
@@ -218,11 +231,12 @@ class Harvester {
     return HarvestResult(ids, captcha: captcha, report: notes.join(' | '), secUid: secUid);
   }
 
-  Future<({Set<String> ids, String note, String secUid})> _viaApi(
-      String account, String? knownSecUid, void Function(String)? log) async {
+  Future<({Set<String> ids, String note, String secUid})> _viaApi(String account,
+      String? knownSecUid, Set<String> known, void Function(String)? log) async {
     final js = _apiJs
         .replaceFirst('__ACCOUNT__', jsonEncode(account.toLowerCase()))
         .replaceFirst('__FALLBACK_SECUID__', jsonEncode(knownSecUid ?? ''))
+        .replaceFirst('__KNOWN__', jsonEncode({for (final id in known) id: 1}))
         .replaceAll('__MAX__', '200');
     final start = await _evalJson(js);
     if (start != 'started' && start != 'running') {
@@ -249,7 +263,8 @@ class Harvester {
         if (sec.isEmpty) return (ids: ids, note: 'api: could not find the account id ($err)', secUid: '');
         return (
           ids: ids,
-          note: 'api ${s['mode']}: ${ids.length} ids in $pages pages, id from ${s['secFrom']}'
+          note: 'api ${s['mode']}: ${ids.length} ids in $pages pages'
+              '${s['upToDate'] == true ? ', caught up' : ''}, id from ${s['secFrom']}'
               '${err.isEmpty ? '' : ' ($err)'}',
           secUid: sec,
         );
