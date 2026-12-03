@@ -50,9 +50,19 @@ class TelegramClient {
     return '${(j['result'] as Map)['username']}';
   }
 
+  // replyTo threads the message under the original photo when it still exists
+  Future<void> send(int chatId, String text, {int replyTo = 0}) async {
+    await call('sendMessage', {
+      'chat_id': '$chatId',
+      'text': text,
+      if (replyTo > 0)
+        'reply_parameters': jsonEncode({'message_id': replyTo, 'allow_sending_without_reply': true}),
+    });
+  }
+
   Future<void> reply(int chatId, String text) async {
     try {
-      await call('sendMessage', {'chat_id': '$chatId', 'text': text});
+      await send(chatId, text);
     } catch (_) {}
   }
 }
@@ -61,6 +71,7 @@ class IncomingMsg {
   IncomingMsg({
     required this.updateId,
     required this.chatId,
+    this.messageId = 0,
     required this.fromId,
     required this.fromName,
     this.fileId,
@@ -70,6 +81,7 @@ class IncomingMsg {
   });
   final int updateId;
   final int chatId;
+  final int messageId;
   final int fromId;
   final String fromName;
   final String? fileId;
@@ -103,6 +115,7 @@ IncomingMsg? parseUpdate(Map<String, dynamic> u) {
   return IncomingMsg(
     updateId: (u['update_id'] as num).toInt(),
     chatId: (chat['id'] as num).toInt(),
+    messageId: (m['message_id'] as num?)?.toInt() ?? 0,
     fromId: (from['id'] as num).toInt(),
     fromName: name.isEmpty ? '${from['username'] ?? 'someone'}' : name,
     fileId: fileId,
@@ -180,6 +193,8 @@ class PhotoInbox {
         fromName: m.fromName,
         caption: m.caption,
         addedAt: DateTime.now().millisecondsSinceEpoch,
+        chatId: m.chatId,
+        messageId: m.messageId,
       ),
       bytes,
     );

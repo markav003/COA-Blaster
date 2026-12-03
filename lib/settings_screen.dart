@@ -27,6 +27,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _input = TextEditingController();
   late final _token = TextEditingController(text: widget.store.botToken);
+  late final _wallName = TextEditingController(text: widget.store.wallName);
   late List<String> _accounts = List.of(widget.store.accounts);
   late final String _startMode;
   SettingsAction _result = SettingsAction.saved;
@@ -80,6 +81,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _live?.cancel();
     _input.dispose();
     _token.dispose();
+    _wallName.dispose();
     super.dispose();
   }
 
@@ -385,6 +387,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('Show who sent each photo'),
         value: _s.showSender,
         onChanged: (v) => setState(() => _s.showSender = v),
+      ),
+      TextField(
+        controller: _wallName,
+        decoration: const InputDecoration(
+          labelText: 'Name on reactions',
+          hintText: "e.g. Mark's wall (default: the wall)",
+        ),
+        onChanged: (v) => _s.wallName = v.trim(),
       ),
       const SizedBox(height: 8),
       FilledButton.tonal(

@@ -248,6 +248,47 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
     _refresh();
   }
 
+  // ---------- reactions ----------
+
+  Future<void> _openReact(PhotoItem photo) async {
+    _guard.markActivity();
+    _guard.suspended = true;
+    _advance?.cancel();
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _ReactSheet(name: photo.fromName),
+    );
+    _guard.suspended = false;
+    _guard.markActivity();
+    if (picked != null) await _sendReaction(photo, picked);
+    _schedule();
+  }
+
+  Future<void> _sendReaction(PhotoItem photo, String picked) async {
+    final token = _s.botToken.trim();
+    if (token.isEmpty) return;
+    final isEmoji = picked.startsWith('emoji:');
+    final body = picked.substring(picked.indexOf(':') + 1).trim();
+    if (body.isEmpty) return;
+    final wall = _s.wallName.trim().isEmpty ? 'the wall' : _s.wallName.trim();
+    final text = isEmoji ? '$body reaction from $wall' : 'Message from $wall: "$body"';
+    // in a private chat the chat id is the user id, which covers photos saved before chat ids were kept
+    final chat = photo.chatId != 0 ? photo.chatId : photo.fromId;
+    try {
+      await TelegramClient(token).send(chat, text, replyTo: photo.messageId);
+      _say('sent ${isEmoji ? body : 'a message'} to ${photo.fromName}');
+      _toast('Sent to ${photo.fromName}');
+    } catch (e) {
+      _toast('Could not send: $e');
+    }
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
   // ---------- ui ----------
 
   void _say(String msg) {
@@ -286,7 +327,7 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
               Positioned(
                 left: 20,
                 bottom: 16,
-                right: 20,
+                right: 84,
                 child: IgnorePointer(
                   child: Text(
                     [
@@ -330,6 +371,21 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
                 child: const SizedBox.expand(),
               ),
             ),
+            // sits above the gesture layer so its tap doesn't pause the slideshow
+            if (photo != null && _s.botToken.trim().isNotEmpty)
+              Positioned(
+                right: 16,
+                bottom: 10,
+                child: Material(
+                  color: const Color(0x66000000),
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    tooltip: 'React',
+                    icon: const Icon(Icons.add_reaction_outlined, color: Colors.white),
+                    onPressed: () => _openReact(photo),
+                  ),
+                ),
+              ),
             if (_paused || _flash != null)
               Center(
                 child: IgnorePointer(
@@ -398,6 +454,88 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
           ].join('\n'),
           style: const TextStyle(color: Colors.white, fontSize: 11, fontFamily: 'monospace'),
         ),
+      ),
+    );
+  }
+}
+
+// emoji row plus an optional text reply; returns "emoji:..." or "text:..."
+class _ReactSheet extends StatefulWidget {
+  const _ReactSheet({required this.name});
+  final String name;
+
+  @override
+  State<_ReactSheet> createState() => _ReactSheetState();
+}
+
+class _ReactSheetState extends State<_ReactSheet> {
+  static const _emojis = ['\u2764\uFE0F', '\u{1F44D}', '\u{1F44E}', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F525}', '\u{1F44F}'];
+  final _text = TextEditingController();
+  bool _writing = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _sendText() {
+    final t = _text.text.trim();
+    if (t.isNotEmpty) Navigator.pop(context, 'text:$t');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.viewInsetsOf(context).bottom + 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text("React to ${widget.name}'s photo",
+              textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 12),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final e in _emojis)
+                InkWell(
+                  borderRadius: BorderRadius.circular(32),
+                  onTap: () => Navigator.pop(context, 'emoji:$e'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Text(e, style: const TextStyle(fontSize: 36)),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (!_writing)
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _writing = true),
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const Text('Reply with a message'),
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _text,
+                    autofocus: true,
+                    maxLength: 300,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(hintText: 'Message to ${widget.name}'),
+                    onSubmitted: (_) => _sendText(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(onPressed: _sendText, icon: const Icon(Icons.send)),
+              ],
+            ),
+        ],
       ),
     );
   }
