@@ -75,6 +75,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   );
 
   bool _harvesting = false;
+  final Set<String> _harvestQueue = {};
   String _harvestNote = '';
   final List<String> _log = [];
   Timer? _watchdog;
@@ -335,7 +336,9 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     final s = _store;
     if (s == null) return;
     if (_harvesting) {
-      _say('harvest already running');
+      // run these right after the current harvest instead of dropping them
+      _harvestQueue.addAll(only ?? s.accounts);
+      _say('queued ${(only ?? s.accounts).map((a) => '@$a').join(', ')} after the current harvest');
       return;
     }
     _harvesting = true;
@@ -362,6 +365,11 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     }
     _harvesting = false;
     _refreshUi();
+    if (_harvestQueue.isNotEmpty && mounted) {
+      final next = _harvestQueue.where(s.accounts.contains).toList();
+      _harvestQueue.clear();
+      if (next.isNotEmpty) _harvestAll(only: next);
+    }
   }
 
   // ---------- settings ----------
