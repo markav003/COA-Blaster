@@ -13,6 +13,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'config.dart';
 import 'harvester.dart';
+import 'motion.dart';
 import 'pool.dart';
 import 'settings_screen.dart';
 import 'store.dart';
@@ -20,6 +21,7 @@ import 'web.dart';
 
 // a pause left on the wall shouldn't freeze it forever
 const _autoResumeAfter = Duration(minutes: 5);
+const _screen = MethodChannel('coa/screen');
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
@@ -51,6 +53,12 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   IconData? _flash;
   Timer? _flashTimer;
 
+  MotionSensor? _motion;
+  bool _asleep = false;
+  bool _inSettings = false;
+  DateTime _lastActivity = DateTime.now();
+  DateTime _scoreUiAt = DateTime.now();
+
   bool _harvesting = false;
   String _harvestNote = '';
   final List<String> _log = [];
@@ -70,15 +78,20 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _watchdog?.cancel();
     _refresh?.cancel();
     _flashTimer?.cancel();
+    _motion?.stop();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    // only on paused: the camera permission dialog makes the app briefly "inactive"
+    if (state == AppLifecycleState.paused) {
+      _motion?.stop();
+    } else if (state == AppLifecycleState.resumed) {
       WakelockPlus.enable();
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      if (!_userPaused) _send('play');
+      _applyMotion();
+      if (!_userPaused && !_asleep) _send('play');
     }
   }
 
@@ -102,6 +115,64 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _watchdog = Timer.periodic(const Duration(seconds: 5), (_) => _checkHealth());
     _scheduleRefresh();
     _harvestAll();
+    _applyMotion();
+  }
+
+  // ---------- sleep / wake ----------
+
+  Future<void> _applyMotion() async {
+    final s = _store;
+    if (s == null) return;
+    if (!s.motionSleep) {
+      if (_motion != null) {
+        await _motion!.stop();
+        _motion = null;
+        _say('motion sleep off');
+      }
+      if (_asleep) _wake('motion sleep turned off');
+      return;
+    }
+    final m = _motion ??= MotionSensor(onMotion: _onMotion, onScore: _onScore);
+    m.threshold = sensitivityThresholds[s.sensitivity] ?? 3;
+    if (!m.running) {
+      await m.start();
+      _lastActivity = DateTime.now();
+      _say('motion: ${m.status}');
+    }
+  }
+
+  void _onMotion() {
+    _lastActivity = DateTime.now();
+    if (_asleep) _wake('motion');
+  }
+
+  void _onScore(double _) {
+    // the debug panel doesn't need 2-3 rebuilds a second
+    if (DateTime.now().difference(_scoreUiAt).inMilliseconds > 1000) {
+      _scoreUiAt = DateTime.now();
+      if (_store?.debug ?? false) _refreshUi();
+    }
+  }
+
+  void _markActivity() => _lastActivity = DateTime.now();
+
+  void _sleep() {
+    if (_asleep) return;
+    _asleep = true;
+    _send('pause');
+    _screen.invokeMethod('setBrightness', {'value': 0.0}).catchError((Object _) {});
+    _motion?.grace();
+    _say('sleeping');
+  }
+
+  void _wake(String why) {
+    if (!_asleep) return;
+    _asleep = false;
+    _lastActivity = _lastProgress = DateTime.now();
+    _screen.invokeMethod('setBrightness', {'value': -1.0}).catchError((Object _) {});
+    _motion?.grace();
+    if (!_userPaused) _send('play');
+    _say('awake ($why)');
   }
 
   // ---------- playback ----------
@@ -177,7 +248,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         _lastProgress = now;
         _say('ready ${_current?.id}');
         _send(_store!.muted ? 'mute' : 'unMute');
-        if (!_userPaused) _send('play');
+        _send(_userPaused || _asleep ? 'pause' : 'play');
       case 'onStateChange':
         final s = (value as num?)?.toInt() ?? -1;
         if (s != _state) _say('state ${_stateName(s)}');
@@ -230,6 +301,15 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   }
 
   void _checkHealth() {
+    if (_asleep || _inSettings) return;
+    final st = _store;
+    if (st != null &&
+        st.motionSleep &&
+        (_motion?.running ?? false) &&
+        DateTime.now().difference(_lastActivity).inSeconds >= st.sleepAfterSec) {
+      _sleep();
+      return;
+    }
     final v = _current;
     if (v == null) {
       if (_bag.size > 0) _next();
@@ -261,6 +341,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   // ---------- touch controls ----------
 
   void _togglePause() {
+    _markActivity();
     if (_current == null) return;
     _userPaused = !_userPaused;
     _pausedAt = DateTime.now();
@@ -270,6 +351,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   }
 
   void _onSwipeEnd(DragEndDetails d) {
+    _markActivity();
     final v = d.primaryVelocity ?? 0;
     if (_dragDy < -60 || v < -500) {
       _flashIcon(Icons.keyboard_arrow_up);
@@ -345,13 +427,17 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     if (s == null) return;
     _send('pause');
     final before = List.of(s.accounts);
+    _inSettings = true;
     final action = await Navigator.of(context).push<SettingsAction>(
       MaterialPageRoute(builder: (_) => SettingsScreen(store: s)),
     );
+    _inSettings = false;
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     await _applyOrientation();
+    _markActivity();
     _scheduleRefresh();
     _rebuildBag();
+    await _applyMotion();
 
     final added = s.accounts.where((a) => !before.contains(a)).toList();
     if (action == SettingsAction.harvestNow) {
@@ -369,6 +455,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       _send(s.muted ? 'mute' : 'unMute');
       if (!_userPaused) _send('play');
     }
+    if (action == SettingsAction.sleepNow) _sleep();
     _refreshUi();
   }
 
@@ -478,8 +565,17 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                   ),
                 ),
               ),
-            if (s?.debug ?? true)
+            if ((s?.debug ?? true) && !_asleep)
               Positioned(left: 8, right: 8, bottom: 8, child: IgnorePointer(child: _debugPanel())),
+            // asleep: black screen at minimum backlight, any tap wakes it
+            if (_asleep)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _wake('tap'),
+                  child: const ColoredBox(color: Colors.black),
+                ),
+              ),
           ],
         ),
       ),
@@ -494,6 +590,14 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
             '${_time.toStringAsFixed(0)}/${_duration.toStringAsFixed(0)}s';
     final pool = 'pool ${_bag.size} (left this round ${_bag.remaining})  '
         '${_harvesting ? 'harvesting...' : _harvestNote}';
+    final m = _motion;
+    final st = _store;
+    final motion = (m == null || st == null || !st.motionSleep)
+        ? 'motion sleep off'
+        : !m.running
+            ? 'motion: ${m.status}'
+            : 'motion ${m.lastScore.toStringAsFixed(1)}% (wakes over ${m.threshold}%)  '
+                'idle ${DateTime.now().difference(_lastActivity).inSeconds}s, sleeps at ${st.sleepAfterSec}s';
     return DecoratedBox(
       decoration: BoxDecoration(
         color: const Color(0xB3000000),
@@ -502,7 +606,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       child: Padding(
         padding: const EdgeInsets.all(8),
         child: Text(
-          [head, pool, ..._log, 'tap pause · swipe up next · swipe down back · hold 2s settings']
+          [head, pool, motion, ..._log, 'tap pause · swipe up next · swipe down back · hold 2s settings']
               .join('\n'),
           style: const TextStyle(color: Colors.white, fontSize: 11, fontFamily: 'monospace'),
         ),

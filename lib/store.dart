@@ -69,4 +69,14 @@ class Store {
 
   int get refreshHours => _p.getInt('refreshHours') ?? 6;
   set refreshHours(int v) => _p.setInt('refreshHours', v);
+
+  bool get motionSleep => _p.getBool('motionSleep') ?? true;
+  set motionSleep(bool v) => _p.setBool('motionSleep', v);
+
+  int get sleepAfterSec => _p.getInt('sleepAfterSec') ?? 300;
+  set sleepAfterSec(int v) => _p.setInt('sleepAfterSec', v);
+
+  // high, medium, low
+  String get sensitivity => _p.getString('sensitivity') ?? 'medium';
+  set sensitivity(String v) => _p.setString('sensitivity', v);
 }

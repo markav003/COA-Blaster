@@ -3,9 +3,11 @@
 // description: checks the shuffle bag weighting and account input parsing
 
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tiktok_wall_art/config.dart';
+import 'package:tiktok_wall_art/motion.dart';
 import 'package:tiktok_wall_art/pool.dart';
 
 void main() {
@@ -71,6 +73,32 @@ void main() {
     expect(h.back()?.id, '8');
     expect(h.back()?.id, '7');
     expect(h.canGoBack, isFalse);
+  });
+
+  test('motion score ignores the whole room getting brighter or darker', () {
+    final a = Uint8List(768)..fillRange(0, 768, 100);
+    final b = Uint8List(768)..fillRange(0, 768, 150);
+    expect(motionScore(a, b), 0);
+  });
+
+  test('motion score is the percent of the frame that changed', () {
+    final a = Uint8List(768)..fillRange(0, 768, 100);
+    final b = Uint8List.fromList(a)..fillRange(0, 77, 200);
+    expect(motionScore(a, b), closeTo(10.0, 0.1));
+  });
+
+  test('small sensor noise does not count as motion', () {
+    final rng = Random(5);
+    final a = Uint8List.fromList(List.generate(768, (_) => 120 + rng.nextInt(10)));
+    final b = Uint8List.fromList(List.generate(768, (_) => 120 + rng.nextInt(10)));
+    expect(motionScore(a, b), 0);
+  });
+
+  test('luma sampling reads a 320x240 frame', () {
+    final y = Uint8List(320 * 240)..fillRange(0, 320 * 240, 80);
+    final grid = sampleLuma(y, 320, 320, 240);
+    expect(grid.length, 768);
+    expect(grid.every((v) => v == 80), isTrue);
   });
 
   test('account input parsing', () {

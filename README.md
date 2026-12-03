@@ -26,6 +26,9 @@ already exist, so `lib/`, `pubspec.yaml`, the test, and `AndroidManifest.xml` st
   item list API from inside the page (falls back to scrolling the grid). If TikTok shows a captcha, solve it
   once in Settings > Log in to TikTok.
   Results are merged into a per-account cache, so the pool only grows.
+- `lib/motion.dart` watches the front camera (a 32x24 brightness grid, about twice a second). After the
+  "sleep after" time with no motion or touch, the video pauses and the screen goes black at minimum
+  backlight; motion or a tap wakes it. Settings: on/off, sleep delay, sensitivity, and "Test: sleep now".
 - `lib/pool.dart` is the shuffle bag (each video once per round, no back-to-back repeats).
 - Controls: tap to pause/resume, swipe up for next, swipe down for previous, hold 2 seconds for settings.
   Everything else is blocked so visitors can't open TikTok links. A pause auto-resumes after 5 minutes.

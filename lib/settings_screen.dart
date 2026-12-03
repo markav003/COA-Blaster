@@ -8,7 +8,7 @@ import 'config.dart';
 import 'login_screen.dart';
 import 'store.dart';
 
-enum SettingsAction { saved, harvestNow, cacheCleared }
+enum SettingsAction { saved, harvestNow, cacheCleared, sleepNow }
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.store});
@@ -159,6 +159,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     DropdownMenuItem(value: h, child: Text('$h h')),
                 ],
                 onChanged: (v) => setState(() => _s.refreshHours = v ?? 6),
+              ),
+            ),
+            const Divider(height: 32),
+            Text('Sleep and wake', style: Theme.of(context).textTheme.titleMedium),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Sleep when nobody is around'),
+              subtitle: const Text('Front camera watches for motion; screen goes black '
+                  'and the video pauses until someone walks by or taps it'),
+              value: _s.motionSleep,
+              onChanged: (v) => setState(() => _s.motionSleep = v),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              enabled: _s.motionSleep,
+              title: const Text('Sleep after no motion for'),
+              trailing: DropdownButton<int>(
+                value: _s.sleepAfterSec,
+                items: const [
+                  DropdownMenuItem(value: 30, child: Text('30 s')),
+                  DropdownMenuItem(value: 60, child: Text('1 min')),
+                  DropdownMenuItem(value: 120, child: Text('2 min')),
+                  DropdownMenuItem(value: 300, child: Text('5 min')),
+                  DropdownMenuItem(value: 600, child: Text('10 min')),
+                  DropdownMenuItem(value: 900, child: Text('15 min')),
+                  DropdownMenuItem(value: 1800, child: Text('30 min')),
+                ],
+                onChanged: _s.motionSleep
+                    ? (v) => setState(() => _s.sleepAfterSec = v ?? 300)
+                    : null,
+              ),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              enabled: _s.motionSleep,
+              title: const Text('Motion sensitivity'),
+              subtitle: const Text('Higher wakes for smaller movements'),
+              trailing: DropdownButton<String>(
+                value: _s.sensitivity,
+                items: const [
+                  DropdownMenuItem(value: 'low', child: Text('Low')),
+                  DropdownMenuItem(value: 'medium', child: Text('Medium')),
+                  DropdownMenuItem(value: 'high', child: Text('High')),
+                ],
+                onChanged: _s.motionSleep
+                    ? (v) => setState(() => _s.sensitivity = v ?? 'medium')
+                    : null,
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: _s.motionSleep
+                    ? () => Navigator.of(context).pop(SettingsAction.sleepNow)
+                    : null,
+                child: const Text('Test: sleep now'),
               ),
             ),
             const Divider(height: 32),
