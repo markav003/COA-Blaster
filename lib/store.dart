@@ -33,6 +33,10 @@ class Store {
     return t == null ? null : DateTime.fromMillisecondsSinceEpoch(t);
   }
 
+  // one line describing how the last harvest went, shown in settings
+  String report(String account) => _p.getString('report:$account') ?? '';
+  Future<void> setReport(String account, String v) => _p.setString('report:$account', v);
+
   Future<void> removeId(String account, String id) {
     final ids = idsFor(account)..remove(id);
     return _p.setStringList('ids:$account', ids.toList());
@@ -41,7 +45,8 @@ class Store {
   Future<void> clearCache() async {
     final keys = _p
         .getKeys()
-        .where((k) => k.startsWith('ids:') || k.startsWith('harvested:'))
+        .where((k) =>
+            k.startsWith('ids:') || k.startsWith('harvested:') || k.startsWith('report:'))
         .toList();
     for (final k in keys) {
       await _p.remove(k);

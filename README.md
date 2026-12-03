@@ -22,10 +22,13 @@ already exist, so `lib/`, `pubspec.yaml`, the test, and `AndroidManifest.xml` st
 - `lib/player_screen.dart` loads a small host page with TikTok's official embed player
   (`tiktok.com/player/v1/<id>`) in an iframe, listens for `onStateChange == 0` (ended), then loads the next id.
   A watchdog skips videos that never load or stall.
-- `lib/harvester.dart` opens `tiktok.com/@account` in a hidden webview, scrolls, and collects video ids.
+- `lib/harvester.dart` opens `tiktok.com/@account` in a hidden webview and pages through TikTok's own
+  item list API from inside the page (falls back to scrolling the grid). If TikTok shows a captcha, solve it
+  once in Settings > Log in to TikTok.
   Results are merged into a per-account cache, so the pool only grows.
 - `lib/pool.dart` is the shuffle bag (each video once per round, no back-to-back repeats).
-- Hold anywhere on the screen for 2 seconds to open settings.
+- Controls: tap to pause/resume, swipe up for next, swipe down for previous, hold 2 seconds for settings.
+  Everything else is blocked so visitors can't open TikTok links. A pause auto-resumes after 5 minutes.
 
 ## Debugging
 

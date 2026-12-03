@@ -66,3 +66,23 @@ class ShuffleBag {
     _bag.remove(v);
   }
 }
+
+// what's been played, so swiping down can go back and swiping up replays forward first
+class PlayHistory {
+  PlayHistory({this.cap = 50});
+  final int cap;
+  final List<VideoRef> _items = [];
+  int _pos = -1;
+
+  VideoRef? forward() => _pos < _items.length - 1 ? _items[++_pos] : null;
+
+  VideoRef? back() => _pos > 0 ? _items[--_pos] : null;
+
+  bool get canGoBack => _pos > 0;
+
+  void push(VideoRef v) {
+    _items.add(v);
+    if (_items.length > cap) _items.removeAt(0);
+    _pos = _items.length - 1;
+  }
+}

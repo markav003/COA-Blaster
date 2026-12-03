@@ -1,14 +1,16 @@
 // Programmer: Mark Antonov
 // Date: 12/03/2026
-// description: in-app tiktok browser for signing in with the burner account (cookies are shared with the harvester)
+// description: in-app tiktok browser for the burner login and solving captchas (same cookies and user agent as the harvester)
 
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'config.dart';
 import 'web.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.account = 'committee.of.affairs'});
+  final String account;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -16,7 +18,9 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   late final WebViewController _c = makeController(background: Colors.white)
-    ..loadRequest(Uri.parse('https://www.tiktok.com/login'));
+    ..setUserAgent(desktopUa)
+    ..setNavigationDelegate(NavigationDelegate(onNavigationRequest: blockAppLinks))
+    ..loadRequest(Uri.parse('https://www.tiktok.com/login/phone-or-email/email'));
 
   @override
   Widget build(BuildContext context) {
@@ -25,9 +29,9 @@ class _LoginScreenState extends State<LoginScreen> {
         title: const Text('TikTok login'),
         actions: [
           IconButton(
-            tooltip: 'Open a profile (solve captchas here)',
+            tooltip: 'Open the profile (solve captchas here)',
             icon: const Icon(Icons.person_search),
-            onPressed: () => _c.loadRequest(Uri.parse('https://www.tiktok.com/@committee.of.affairs')),
+            onPressed: () => _c.loadRequest(Uri.parse('https://www.tiktok.com/@${widget.account}')),
           ),
           IconButton(icon: const Icon(Icons.refresh), onPressed: _c.reload),
         ],
@@ -37,8 +41,9 @@ class _LoginScreenState extends State<LoginScreen> {
           const Padding(
             padding: EdgeInsets.all(12),
             child: Text(
-              'Sign in with the burner using email or phone plus password. '
-              'Google and Apple sign-in usually refuse to run inside an app.',
+              '1. Sign in with the burner (email and password).\n'
+              '2. Tap the person icon to open the profile. If a captcha shows, solve it.\n'
+              '3. Go back and tap "Refresh video lists now".',
             ),
           ),
           Expanded(child: WebViewWidget(controller: _c)),
