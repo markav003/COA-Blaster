@@ -269,32 +269,8 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
     );
     _guard.suspended = false;
     _guard.markActivity();
-    if (picked == 'hide:') {
-      await _hide(photo);
-      return;
-    }
     if (picked != null) await _sendReaction(photo, picked);
     _schedule();
-  }
-
-  // hidden photos stay on the tablet (settings > manage photos > hidden); nothing is sent to the sender
-  Future<void> _hide(PhotoItem photo) async {
-    await _lib.setHidden([photo.id], true);
-    _say('hid a photo from ${photo.fromName}');
-    _rebuildBag();
-    _next();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: const Text('Taken off the wall. It stays under settings > Manage photos > Hidden.'),
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () async {
-          await _lib.setHidden([photo.id], false);
-          _rebuildBag();
-          _refresh();
-        },
-      ),
-    ));
   }
 
   Future<void> _sendReaction(PhotoItem photo, String picked) async {
@@ -413,7 +389,7 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
                   color: const Color(0x66000000),
                   shape: const CircleBorder(),
                   child: IconButton(
-                    tooltip: 'React or hide',
+                    tooltip: 'React',
                     icon: const Icon(Icons.add_reaction_outlined, color: Colors.white),
                     onPressed: () => _openReact(photo),
                   ),
@@ -614,17 +590,6 @@ class _ReactSheetState extends State<_ReactSheet> {
                 IconButton.filled(onPressed: _sendText, icon: const Icon(Icons.send)),
               ],
             ),
-          const Divider(height: 28),
-          TextButton.icon(
-            onPressed: () => Navigator.pop(context, 'hide:'),
-            icon: const Icon(Icons.visibility_off_outlined),
-            label: const Text('Take this photo off the wall'),
-          ),
-          const Text(
-            "Hidden, not deleted, and the sender isn't told. Bring it back or delete it for good in settings > Manage photos.",
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white54, fontSize: 12),
-          ),
         ],
       ),
     );
