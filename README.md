@@ -33,6 +33,19 @@ already exist, so `lib/`, `pubspec.yaml`, the test, and `AndroidManifest.xml` st
 - Controls: tap to pause/resume, swipe up for next, swipe down for previous, hold 2 seconds for settings.
   Everything else is blocked so visitors can't open TikTok links. A pause auto-resumes after 5 minutes.
 
+## Photo frame mode
+
+Settings > "What the wall shows" > Photos. Photos come from a Telegram bot:
+
+1. Create a bot with @BotFather and paste its token in settings (Save and test).
+2. Message the bot from your phone, then approve yourself under "Who can send photos".
+   Unknown senders get a polite reply and their photos are ignored until approved.
+3. Photos sent to the bot are downloaded every 15 seconds, new ones show next, then everything shuffles.
+4. Settings > Manage photos: tap to take a photo off the wall or put it back, hold to select several,
+   delete for good from the selection bar.
+
+The token lives only in the app's settings on the tablet, never in this repo.
+
 ## Debugging
 
 The webviews are inspectable: open `chrome://inspect` in Chrome on the PC while the emulator runs.

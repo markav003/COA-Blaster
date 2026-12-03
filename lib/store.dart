@@ -2,6 +2,8 @@
 // Date: 12/03/2026
 // description: persisted settings and the per-account video id cache
 
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
@@ -79,4 +81,52 @@ class Store {
   // high, medium, low
   String get sensitivity => _p.getString('sensitivity') ?? 'medium';
   set sensitivity(String v) => _p.setString('sensitivity', v);
+
+  SharedPreferences get prefs => _p;
+
+  // tiktok or photos
+  String get mode => _p.getString('mode') ?? 'tiktok';
+  set mode(String v) => _p.setString('mode', v);
+
+  // ---------- photo frame ----------
+
+  String get botToken => _p.getString('botToken') ?? '';
+  set botToken(String v) => _p.setString('botToken', v);
+
+  String get botUsername => _p.getString('botUsername') ?? '';
+  set botUsername(String v) => _p.setString('botUsername', v);
+
+  int get tgOffset => _p.getInt('tgOffset') ?? 0;
+  set tgOffset(int v) => _p.setInt('tgOffset', v);
+
+  int get photoSeconds => _p.getInt('photoSeconds') ?? 20;
+  set photoSeconds(int v) => _p.setInt('photoSeconds', v);
+
+  bool get showSender => _p.getBool('showSender') ?? true;
+  set showSender(bool v) => _p.setBool('showSender', v);
+
+  // telegram user id -> {name, status: pending | approved | blocked}
+  Map<String, dynamic> get senders {
+    try {
+      return jsonDecode(_p.getString('senders') ?? '{}') as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  String senderStatus(int id) {
+    final s = senders['$id'];
+    return s is Map ? '${s['status']}' : 'unknown';
+  }
+
+  Future<void> setSender(int id, String name, String status) {
+    final all = senders;
+    all['$id'] = {'name': name, 'status': status};
+    return _p.setString('senders', jsonEncode(all));
+  }
+
+  Future<void> removeSender(String id) {
+    final all = senders..remove(id);
+    return _p.setString('senders', jsonEncode(all));
+  }
 }

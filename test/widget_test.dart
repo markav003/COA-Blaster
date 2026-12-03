@@ -8,6 +8,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tiktok_wall_art/config.dart';
 import 'package:tiktok_wall_art/motion.dart';
+import 'package:tiktok_wall_art/photos.dart';
+import 'package:tiktok_wall_art/telegram.dart';
 import 'package:tiktok_wall_art/pool.dart';
 
 void main() {
@@ -99,6 +101,53 @@ void main() {
     final grid = sampleLuma(y, 320, 320, 240);
     expect(grid.length, 768);
     expect(grid.every((v) => v == 80), isTrue);
+  });
+
+  test('telegram photo message picks the largest size', () {
+    final m = parseUpdate({
+      'update_id': 10,
+      'message': {
+        'from': {'id': 42, 'first_name': 'Mark', 'last_name': 'A'},
+        'chat': {'id': 42},
+        'caption': 'beach day',
+        'photo': [
+          {'file_id': 'small', 'file_unique_id': 'u1'},
+          {'file_id': 'big', 'file_unique_id': 'u2'},
+        ],
+      },
+    })!;
+    expect(m.updateId, 10);
+    expect(m.fromId, 42);
+    expect(m.fromName, 'Mark A');
+    expect(m.fileId, 'big');
+    expect(m.fileUniqueId, 'u2');
+    expect(m.caption, 'beach day');
+  });
+
+  test('telegram image sent as a file counts, other files do not', () {
+    Map<String, dynamic> doc(String mime) => {
+          'update_id': 1,
+          'message': {
+            'from': {'id': 7, 'username': 'pal'},
+            'chat': {'id': 7},
+            'document': {'file_id': 'f', 'file_unique_id': 'd1', 'mime_type': mime},
+          },
+        };
+    expect(parseUpdate(doc('image/png'))!.fileId, 'f');
+    expect(parseUpdate(doc('application/pdf'))!.fileId, isNull);
+    expect(parseUpdate(doc('image/png'))!.fromName, 'pal');
+  });
+
+  test('telegram updates without a message are skipped', () {
+    expect(parseUpdate({'update_id': 3, 'edited_message': {}}), isNull);
+  });
+
+  test('photo items survive a save and load', () {
+    final p = PhotoItem(id: 'u2', file: 'u2.jpg', fromId: 42, fromName: 'Mark', addedAt: 5, hidden: true);
+    final back = PhotoItem.fromJson(p.toJson());
+    expect(back.id, 'u2');
+    expect(back.hidden, isTrue);
+    expect(back.fromName, 'Mark');
   });
 
   test('account input parsing', () {
