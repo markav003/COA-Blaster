@@ -2,6 +2,8 @@
 // Date: 12/03/2026
 // description: settings for both modes: tiktok accounts, photo frame (telegram), sleep/wake, display
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'config.dart';
@@ -30,6 +32,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   SettingsAction _result = SettingsAction.saved;
   String _botCheck = '';
   bool _showToken = false;
+  Timer? _live;
+  bool _polling = false;
+  String _lastCheck = '';
 
   Store get _s => widget.store;
 
@@ -37,10 +42,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _startMode = widget.store.mode;
+    // keep the senders list live while this screen is open
+    _live = Timer.periodic(const Duration(seconds: 5), (_) => _livePoll());
+    _livePoll();
+  }
+
+  Future<void> _livePoll() async {
+    if (_polling || _s.mode != 'photos' || _s.botToken.trim().isEmpty) return;
+    _polling = true;
+    try {
+      final added = await PhotoInbox(_s, widget.library, log: (_) {}).poll();
+      final t = TimeOfDay.now();
+      _lastCheck = 'Checked ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+      if (added.isNotEmpty && mounted) {
+        _toast('${added.length} new photo${added.length == 1 ? '' : 's'} added');
+      }
+    } catch (e) {
+      _lastCheck = 'Telegram error: $e';
+    } finally {
+      _polling = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _setStatus(String id, String name, String status) async {
+    await _s.setSender(int.parse(id), name, status);
+    setState(() {});
+    if (status == 'approved') {
+      // in a private chat the chat id is the user id
+      TelegramClient(_s.botToken.trim())
+          .reply(int.parse(id), "You're approved. Send your photos again and they'll go on the wall.");
+    }
   }
 
   @override
   void dispose() {
+    _live?.cancel();
     _input.dispose();
     _token.dispose();
     super.dispose();
@@ -293,9 +330,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       const SizedBox(height: 16),
       _heading('Who can send photos'),
-      if (senders.isEmpty)
-        const Text('Nobody yet. Message the bot from your phone, then approve yourself here.',
-            style: TextStyle(color: Colors.white54)),
+      Text(
+        [
+          if (senders.isEmpty) 'Nobody yet. Message the bot from your phone and you show up here within a few seconds.',
+          if (_lastCheck.isNotEmpty) _lastCheck,
+        ].join('\n'),
+        style: const TextStyle(color: Colors.white54),
+      ),
       for (final e in senders)
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -310,18 +351,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               if ((e.value as Map)['status'] != 'approved')
                 TextButton(
-                  onPressed: () async {
-                    await _s.setSender(int.parse(e.key), '${(e.value as Map)['name']}', 'approved');
-                    setState(() {});
-                  },
+                  onPressed: () => _setStatus(e.key, '${(e.value as Map)['name']}', 'approved'),
                   child: const Text('Approve'),
                 ),
               if ((e.value as Map)['status'] != 'blocked')
                 TextButton(
-                  onPressed: () async {
-                    await _s.setSender(int.parse(e.key), '${(e.value as Map)['name']}', 'blocked');
-                    setState(() {});
-                  },
+                  onPressed: () => _setStatus(e.key, '${(e.value as Map)['name']}', 'blocked'),
                   child: const Text('Block'),
                 ),
             ],
