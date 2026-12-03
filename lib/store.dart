@@ -109,6 +109,13 @@ class Store {
   bool get showSender => _p.getBool('showSender') ?? true;
   set showSender(bool v) => _p.setBool('showSender', v);
 
+  // last emojis used to react, newest first; they lead the quick row
+  List<String> get recentReactions => _p.getStringList('recentReactions') ?? const [];
+  Future<void> addRecentReaction(String e) {
+    final list = [e, ...recentReactions.where((x) => x != e)].take(8).toList();
+    return _p.setStringList('recentReactions', list);
+  }
+
   // how the wall signs reactions, e.g. "Mark's wall"
   String get wallName => _p.getString('wallName') ?? '';
   set wallName(String v) => _p.setString('wallName', v);

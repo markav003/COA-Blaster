@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'emoji_data.dart';
 import 'photos.dart';
 import 'pool.dart';
 import 'settings_screen.dart';
@@ -257,7 +258,10 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
     final picked = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _ReactSheet(name: photo.fromName),
+      builder: (_) => _ReactSheet(
+        name: photo.fromName,
+        quick: {..._s.recentReactions, ...defaultQuickReactions}.take(8).toList(),
+      ),
     );
     _guard.suspended = false;
     _guard.markActivity();
@@ -277,6 +281,7 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
     final chat = photo.chatId != 0 ? photo.chatId : photo.fromId;
     try {
       await TelegramClient(token).send(chat, text, replyTo: photo.messageId);
+      if (isEmoji) await _s.addRecentReaction(body);
       _say('sent ${isEmoji ? body : 'a message'} to ${photo.fromName}');
       _toast('Sent to ${photo.fromName}');
     } catch (e) {
@@ -459,19 +464,20 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
   }
 }
 
-// emoji row plus an optional text reply; returns "emoji:..." or "text:..."
+// quick emoji row, a full picker behind "More", and a text reply; returns "emoji:..." or "text:..."
 class _ReactSheet extends StatefulWidget {
-  const _ReactSheet({required this.name});
+  const _ReactSheet({required this.name, required this.quick});
   final String name;
+  final List<String> quick;
 
   @override
   State<_ReactSheet> createState() => _ReactSheetState();
 }
 
 class _ReactSheetState extends State<_ReactSheet> {
-  static const _emojis = ['\u2764\uFE0F', '\u{1F44D}', '\u{1F44E}', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F525}', '\u{1F44F}'];
   final _text = TextEditingController();
   bool _writing = false;
+  bool _more = false;
 
   @override
   void dispose() {
@@ -499,8 +505,9 @@ class _ReactSheetState extends State<_ReactSheet> {
             alignment: WrapAlignment.center,
             spacing: 8,
             runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              for (final e in _emojis)
+              for (final e in widget.quick)
                 InkWell(
                   borderRadius: BorderRadius.circular(32),
                   onTap: () => Navigator.pop(context, 'emoji:$e'),
@@ -509,8 +516,52 @@ class _ReactSheetState extends State<_ReactSheet> {
                     child: Text(e, style: const TextStyle(fontSize: 36)),
                   ),
                 ),
+              ActionChip(
+                avatar: Icon(_more ? Icons.expand_less : Icons.add_reaction_outlined),
+                label: Text(_more ? 'Less' : 'More'),
+                onPressed: () => setState(() => _more = !_more),
+              ),
             ],
           ),
+          if (_more) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: (MediaQuery.sizeOf(context).height * 0.42).clamp(240, 420).toDouble(),
+              child: DefaultTabController(
+                length: emojiCategories.length,
+                child: Column(
+                  children: [
+                    TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      tabs: [for (final c in emojiCategories.keys) Tab(text: c)],
+                    ),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          for (final list in emojiCategories.values)
+                            GridView.builder(
+                              padding: const EdgeInsets.only(top: 8),
+                              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 56,
+                              ),
+                              itemCount: list.length,
+                              itemBuilder: (_, i) => InkWell(
+                                borderRadius: BorderRadius.circular(28),
+                                onTap: () => Navigator.pop(context, 'emoji:${list[i]}'),
+                                child: Center(
+                                  child: Text(list[i], style: const TextStyle(fontSize: 30)),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (!_writing)
             OutlinedButton.icon(
