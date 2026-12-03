@@ -13,38 +13,44 @@ import 'config.dart';
 import 'web.dart';
 
 class HarvestResult {
-  HarvestResult(this.ids, {this.captcha = false, this.report = ''});
+  HarvestResult(this.ids, {this.captcha = false, this.report = '', this.secUid = ''});
   final Set<String> ids;
   final bool captcha;
   final String report;
+  // the account's internal id, saved so a later captcha page can't block the lookup
+  final String secUid;
 }
 
 // runs inside tiktok.com so the page's own sdk signs the requests and cookies apply.
-// __FALLBACK_SECUID__ and __MAX__ are filled in from dart
+// __ACCOUNT__, __FALLBACK_SECUID__ and __MAX__ are filled in from dart
 const _apiJs = r'''
 (function () {
   if (window.__coa && !window.__coa.done) return 'running';
-  var st = window.__coa = { done: false, ids: [], pages: 0, mode: '', err: [] };
+  var st = window.__coa = { done: false, ids: [], pages: 0, mode: '', err: [], secUid: '', secFrom: '' };
+  var want = __ACCOUNT__;
+  var fallback = __FALLBACK_SECUID__;
   var seen = {};
-  function findSecUid() {
+  var base = null;
+  function fromData(d) {
     try {
-      var el = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');
-      var u = JSON.parse(el.textContent).__DEFAULT_SCOPE__['webapp.user-detail'].userInfo.user;
-      if (u && u.secUid) return u.secUid;
+      var u = d.__DEFAULT_SCOPE__['webapp.user-detail'].userInfo.user;
+      if (u && u.secUid && String(u.uniqueId).toLowerCase() === want) return u.secUid;
     } catch (e) {}
-    return __FALLBACK_SECUID__;
+    return '';
   }
-  var secUid = findSecUid();
-  if (!secUid) { st.err.push('no secUid'); st.done = true; return 'nosec'; }
-  var base = {
-    aid: '1988', app_language: 'en', app_name: 'tiktok_web', browser_language: 'en-US',
-    browser_name: 'Mozilla', browser_online: 'true', browser_platform: 'Win32',
-    browser_version: '5.0 (Windows)', channel: 'tiktok_web', cookie_enabled: 'true',
-    device_platform: 'web_pc', focus_state: 'true', from_page: 'user', history_len: '2',
-    is_fullscreen: 'false', is_page_visible: 'true', language: 'en', os: 'windows',
-    region: 'US', screen_height: '1080', screen_width: '1920', secUid: secUid,
-    tz_name: 'America/Los_Angeles', webcast_language: 'en'
-  };
+  function fromPage() {
+    try {
+      return fromData(JSON.parse(document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__').textContent));
+    } catch (e) { return ''; }
+  }
+  // the visible page can be a captcha screen, but the raw profile html still carries the data
+  async function fromFetch() {
+    try {
+      var html = await (await fetch('/@' + encodeURIComponent(want), { credentials: 'include' })).text();
+      var m = html.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
+      return m ? fromData(JSON.parse(m[1])) : '';
+    } catch (e) { return ''; }
+  }
   function url(path, extra) {
     var p = {}, k;
     for (k in base) p[k] = base[k];
@@ -98,6 +104,21 @@ const _apiJs = r'''
     }
   }
   (async function () {
+    var sec = fromPage();
+    st.secFrom = 'page';
+    if (!sec) { sec = await fromFetch(); st.secFrom = 'fetched page'; }
+    if (!sec && fallback) { sec = fallback; st.secFrom = 'saved'; }
+    if (!sec) { st.err.push('no secUid'); st.done = true; return; }
+    st.secUid = sec;
+    base = {
+      aid: '1988', app_language: 'en', app_name: 'tiktok_web', browser_language: 'en-US',
+      browser_name: 'Mozilla', browser_online: 'true', browser_platform: 'Win32',
+      browser_version: '5.0 (Windows)', channel: 'tiktok_web', cookie_enabled: 'true',
+      device_platform: 'web_pc', focus_state: 'true', from_page: 'user', history_len: '2',
+      is_fullscreen: 'false', is_page_visible: 'true', language: 'en', os: 'windows',
+      region: 'US', screen_height: '1080', screen_width: '1920', secUid: sec,
+      tz_name: 'America/Los_Angeles', webcast_language: 'en'
+    };
     try { st.mode = 'creator'; await creator(); }
     catch (e) { st.err.push('creator: ' + String(e && e.message || e).slice(0, 80)); }
     if (!st.ids.length) {
@@ -114,7 +135,8 @@ const _apiJs = r'''
 const _pollJs = '''
 JSON.stringify(window.__coa ? {
   done: window.__coa.done, n: window.__coa.ids.length, pages: window.__coa.pages,
-  mode: window.__coa.mode, err: window.__coa.err.join('; ')
+  mode: window.__coa.mode, err: window.__coa.err.join('; '),
+  secUid: window.__coa.secUid, secFrom: window.__coa.secFrom
 } : null)
 ''';
 
@@ -168,6 +190,7 @@ class Harvester {
     final ids = <String>{};
     final notes = <String>[];
     var captcha = false;
+    var secUid = '';
     try {
       _loaded = Completer<void>();
       await controller.loadRequest(Uri.parse('https://www.tiktok.com/@$account'));
@@ -177,6 +200,7 @@ class Harvester {
       final api = await _viaApi(account, knownSecUid, log);
       ids.addAll(api.ids);
       notes.add(api.note);
+      secUid = api.secUid;
 
       if (ids.isEmpty) {
         final dom = await _viaScroll(account, log);
@@ -191,18 +215,18 @@ class Harvester {
       _busy = false;
       controller.loadHtmlString('<html><body></body></html>').ignore();
     }
-    return HarvestResult(ids, captcha: captcha, report: notes.join(' | '));
+    return HarvestResult(ids, captcha: captcha, report: notes.join(' | '), secUid: secUid);
   }
 
-  Future<({Set<String> ids, String note})> _viaApi(
+  Future<({Set<String> ids, String note, String secUid})> _viaApi(
       String account, String? knownSecUid, void Function(String)? log) async {
     final js = _apiJs
+        .replaceFirst('__ACCOUNT__', jsonEncode(account.toLowerCase()))
         .replaceFirst('__FALLBACK_SECUID__', jsonEncode(knownSecUid ?? ''))
         .replaceAll('__MAX__', '200');
     final start = await _evalJson(js);
-    if (start == 'nosec') return (ids: <String>{}, note: 'api: no secUid on page');
     if (start != 'started' && start != 'running') {
-      return (ids: <String>{}, note: 'api: did not start ($start)');
+      return (ids: <String>{}, note: 'api: did not start ($start)', secUid: '');
     }
 
     final deadline = DateTime.now().add(const Duration(minutes: 6));
@@ -221,13 +245,17 @@ class Harvester {
         final list = await _evalJson('JSON.stringify(window.__coa.ids)');
         final ids = list is List ? list.map((e) => '$e').toSet() : <String>{};
         final err = '${s['err'] ?? ''}';
+        final sec = '${s['secUid'] ?? ''}';
+        if (sec.isEmpty) return (ids: ids, note: 'api: could not find the account id ($err)', secUid: '');
         return (
           ids: ids,
-          note: 'api ${s['mode']}: ${ids.length} ids in $pages pages${err.isEmpty ? '' : ' ($err)'}',
+          note: 'api ${s['mode']}: ${ids.length} ids in $pages pages, id from ${s['secFrom']}'
+              '${err.isEmpty ? '' : ' ($err)'}',
+          secUid: sec,
         );
       }
     }
-    return (ids: <String>{}, note: 'api: timed out');
+    return (ids: <String>{}, note: 'api: timed out', secUid: '');
   }
 
   Future<({Set<String> ids, String note})> _viaScroll(
