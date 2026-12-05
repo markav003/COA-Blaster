@@ -17,6 +17,8 @@ class SleepGuard {
     required this.onWake,
     required this.onLog,
     required this.onTick,
+    this.twoStage = false,
+    this.onDim,
   });
 
   final void Function() onSleep;
@@ -24,15 +26,22 @@ class SleepGuard {
   final void Function(String) onLog;
   // asks the screen to repaint the debug panel
   final void Function() onTick;
+  // photo mode: dim to minimum first, then go fully dark after store.offAfterSec more
+  final bool twoStage;
+  final void Function()? onDim;
 
   Store? _store;
   MotionSensor? _motion;
   Timer? _timer;
   bool asleep = false;
+  bool dimmed = false;
   // true while settings are open so the wall doesn't sleep under them
   bool suspended = false;
   DateTime _lastActivity = DateTime.now();
+  DateTime _dimmedAt = DateTime.now();
   DateTime _tickAt = DateTime.now();
+
+  bool get resting => asleep || dimmed;
 
   void attach(Store store) {
     _store = store;
@@ -49,7 +58,7 @@ class SleepGuard {
         _motion = null;
         onLog('motion sleep off');
       }
-      if (asleep) wake('motion sleep turned off');
+      if (resting) wake('motion sleep turned off');
       return;
     }
     final m = _motion ??= MotionSensor(onMotion: _onMotion, onScore: _onScore);
@@ -66,9 +75,22 @@ class SleepGuard {
 
   void markActivity() => _lastActivity = DateTime.now();
 
+  // stage one: backlight to minimum, picture still showing
+  void dim() {
+    if (resting) return;
+    dimmed = true;
+    _dimmedAt = DateTime.now();
+    _screen.invokeMethod('setBrightness', {'value': 0.0}).catchError((Object _) {});
+    _motion?.grace();
+    onDim?.call();
+    onLog('dimmed');
+  }
+
+  // fully dark: black screen at minimum backlight
   void sleep() {
     if (asleep) return;
     asleep = true;
+    dimmed = false;
     _screen.invokeMethod('setBrightness', {'value': 0.0}).catchError((Object _) {});
     _motion?.grace();
     onSleep();
@@ -76,8 +98,9 @@ class SleepGuard {
   }
 
   void wake(String why) {
-    if (!asleep) return;
+    if (!resting) return;
     asleep = false;
+    dimmed = false;
     _lastActivity = DateTime.now();
     _screen.invokeMethod('setBrightness', {'value': -1.0}).catchError((Object _) {});
     _motion?.grace();
@@ -88,7 +111,7 @@ class SleepGuard {
   void dispose() {
     _timer?.cancel();
     _motion?.stop();
-    if (asleep) {
+    if (resting) {
       _screen.invokeMethod('setBrightness', {'value': -1.0}).catchError((Object _) {});
     }
   }
@@ -98,20 +121,30 @@ class SleepGuard {
     final s = _store;
     if (m == null || s == null || !s.motionSleep) return 'motion sleep off';
     if (!m.running) return 'motion: ${m.status}';
+    final stage = twoStage
+        ? 'dims at ${s.sleepAfterSec}s, off ${s.offAfterSec}s after that'
+        : 'sleeps at ${s.sleepAfterSec}s';
     return 'motion ${m.lastScore.toStringAsFixed(1)}% (wakes over ${m.threshold}%)  '
-        'idle ${DateTime.now().difference(_lastActivity).inSeconds}s, sleeps at ${s.sleepAfterSec}s';
+        'idle ${DateTime.now().difference(_lastActivity).inSeconds}s, $stage';
   }
 
   void _check() {
     final s = _store;
     if (asleep || suspended || s == null || !s.motionSleep) return;
     if (!(_motion?.running ?? false)) return;
-    if (DateTime.now().difference(_lastActivity).inSeconds >= s.sleepAfterSec) sleep();
+    final now = DateTime.now();
+    if (dimmed) {
+      if (now.difference(_dimmedAt).inSeconds >= s.offAfterSec) sleep();
+      return;
+    }
+    if (now.difference(_lastActivity).inSeconds >= s.sleepAfterSec) {
+      twoStage ? dim() : sleep();
+    }
   }
 
   void _onMotion() {
     _lastActivity = DateTime.now();
-    if (asleep) wake('motion');
+    if (resting) wake('motion');
   }
 
   void _onScore(double _) {

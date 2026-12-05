@@ -409,55 +409,76 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
   }
 
-  List<Widget> _sleepSection() => [
-        _heading('Sleep and wake'),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Sleep when nobody is around'),
-          subtitle: const Text('Front camera watches for motion; the screen goes black '
-              'until someone walks by or taps it'),
-          value: _s.motionSleep,
-          onChanged: (v) => setState(() => _s.motionSleep = v),
+  static const _delays = <DropdownMenuItem<int>>[
+    DropdownMenuItem(value: 30, child: Text('30 s')),
+    DropdownMenuItem(value: 60, child: Text('1 min')),
+    DropdownMenuItem(value: 120, child: Text('2 min')),
+    DropdownMenuItem(value: 300, child: Text('5 min')),
+    DropdownMenuItem(value: 600, child: Text('10 min')),
+    DropdownMenuItem(value: 900, child: Text('15 min')),
+    DropdownMenuItem(value: 1800, child: Text('30 min')),
+  ];
+
+  List<Widget> _sleepSection() {
+    // photo mode dims first, then goes dark; tiktok goes straight to dark
+    final photos = _s.mode == 'photos';
+    return [
+      _heading('Sleep and wake'),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Sleep when nobody is around'),
+        subtitle: Text(photos
+            ? 'Front camera watches for motion; the screen dims, then goes black, '
+                'until someone walks by or taps it'
+            : 'Front camera watches for motion; the screen goes black '
+                'until someone walks by or taps it'),
+        value: _s.motionSleep,
+        onChanged: (v) => setState(() => _s.motionSleep = v),
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        enabled: _s.motionSleep,
+        title: Text(photos ? 'Dim after no motion for' : 'Sleep after no motion for'),
+        trailing: DropdownButton<int>(
+          value: _s.sleepAfterSec,
+          items: _delays,
+          onChanged: _s.motionSleep ? (v) => setState(() => _s.sleepAfterSec = v ?? 300) : null,
         ),
+      ),
+      if (photos)
         ListTile(
           contentPadding: EdgeInsets.zero,
           enabled: _s.motionSleep,
-          title: const Text('Sleep after no motion for'),
+          title: const Text('Then turn the screen off after'),
+          subtitle: const Text('How long it stays dimmed before going fully dark'),
           trailing: DropdownButton<int>(
-            value: _s.sleepAfterSec,
-            items: const [
-              DropdownMenuItem(value: 30, child: Text('30 s')),
-              DropdownMenuItem(value: 60, child: Text('1 min')),
-              DropdownMenuItem(value: 120, child: Text('2 min')),
-              DropdownMenuItem(value: 300, child: Text('5 min')),
-              DropdownMenuItem(value: 600, child: Text('10 min')),
-              DropdownMenuItem(value: 900, child: Text('15 min')),
-              DropdownMenuItem(value: 1800, child: Text('30 min')),
-            ],
-            onChanged: _s.motionSleep ? (v) => setState(() => _s.sleepAfterSec = v ?? 300) : null,
+            value: _s.offAfterSec,
+            items: _delays,
+            onChanged: _s.motionSleep ? (v) => setState(() => _s.offAfterSec = v ?? 300) : null,
           ),
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          enabled: _s.motionSleep,
-          title: const Text('Motion sensitivity'),
-          subtitle: const Text('Higher wakes for smaller movements'),
-          trailing: DropdownButton<String>(
-            value: _s.sensitivity,
-            items: const [
-              DropdownMenuItem(value: 'low', child: Text('Low')),
-              DropdownMenuItem(value: 'medium', child: Text('Medium')),
-              DropdownMenuItem(value: 'high', child: Text('High')),
-            ],
-            onChanged: _s.motionSleep ? (v) => setState(() => _s.sensitivity = v ?? 'medium') : null,
-          ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        enabled: _s.motionSleep,
+        title: const Text('Motion sensitivity'),
+        subtitle: const Text('Higher wakes for smaller movements'),
+        trailing: DropdownButton<String>(
+          value: _s.sensitivity,
+          items: const [
+            DropdownMenuItem(value: 'low', child: Text('Low')),
+            DropdownMenuItem(value: 'medium', child: Text('Medium')),
+            DropdownMenuItem(value: 'high', child: Text('High')),
+          ],
+          onChanged: _s.motionSleep ? (v) => setState(() => _s.sensitivity = v ?? 'medium') : null,
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: _s.motionSleep ? () => _close(SettingsAction.sleepNow) : null,
-            child: const Text('Test: sleep now'),
-          ),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: _s.motionSleep ? () => _close(SettingsAction.sleepNow) : null,
+          child: Text(photos ? 'Test: dim now' : 'Test: sleep now'),
         ),
-      ];
+      ),
+    ];
+  }
 }

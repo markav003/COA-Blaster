@@ -82,6 +82,10 @@ class Store {
   int get sleepAfterSec => _p.getInt('sleepAfterSec') ?? 300;
   set sleepAfterSec(int v) => _p.setInt('sleepAfterSec', v);
 
+  // photo mode only: how long the dimmed stage lasts before the screen goes fully dark
+  int get offAfterSec => _p.getInt('offAfterSec') ?? 300;
+  set offAfterSec(int v) => _p.setInt('offAfterSec', v);
+
   // high, medium, low
   String get sensitivity => _p.getString('sensitivity') ?? 'medium';
   set sensitivity(String v) => _p.setString('sensitivity', v);
