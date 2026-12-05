@@ -172,6 +172,7 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
     _polling = true;
     try {
       final added = await _inbox.poll();
+      if (!mounted) return;
       _pollNote = 'telegram ok ${TimeOfDay.now().format(context)}';
       if (added.isNotEmpty) {
         _rebuildBag();

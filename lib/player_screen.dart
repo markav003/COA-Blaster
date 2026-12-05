@@ -120,9 +120,19 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     await WakelockPlus.enable();
     await _applyOrientation();
 
-    await _player.setNavigationDelegate(NavigationDelegate(onPageFinished: (_) {
-      if (!_hostReady.isCompleted) _hostReady.complete();
-    }));
+    await _player.setNavigationDelegate(NavigationDelegate(
+      // the tiktok iframe may try to take over the whole page; the host must stay put
+      onNavigationRequest: (req) {
+        final own = req.url.startsWith(hostBaseUrl) ||
+            req.url.startsWith('about:') ||
+            req.url.startsWith('data:');
+        if (req.isMainFrame && !own) return NavigationDecision.prevent;
+        return blockAppLinks(req);
+      },
+      onPageFinished: (_) {
+        if (!_hostReady.isCompleted) _hostReady.complete();
+      },
+    ));
     await _player.addJavaScriptChannel('Wall', onMessageReceived: _onPlayerMessage);
     await _player.loadHtmlString(playerHostHtml, baseUrl: hostBaseUrl);
     await _hostReady.future
@@ -179,10 +189,19 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       _say('no videos in the pool yet');
       return;
     }
+    final src = 'setSrc(${jsonEncode(playerUrl(v.id, muted: _store!.muted))})';
     try {
-      await _player.runJavaScript('setSrc(${jsonEncode(playerUrl(v.id, muted: _store!.muted))})');
+      await _player.runJavaScript(src);
     } catch (e) {
-      _say('could not load video: $e');
+      // host page is gone (crash or navigation); load it again and retry once
+      _say('player page lost, reloading: $e');
+      try {
+        await _player.loadHtmlString(playerHostHtml, baseUrl: hostBaseUrl);
+        await Future<void>.delayed(const Duration(seconds: 2));
+        await _player.runJavaScript(src);
+      } catch (e2) {
+        _say('could not load video: $e2');
+      }
     }
     _refreshUi();
   }
