@@ -37,7 +37,9 @@ class FrameScreen extends StatefulWidget {
 }
 
 class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
+  // dims first (slideshow keeps going), then goes dark and stops advancing
   late final SleepGuard _guard = SleepGuard(
+    twoStage: true,
     onSleep: () => _advance?.cancel(),
     onWake: _schedule,
     onLog: _say,
@@ -248,7 +250,7 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
     } else {
       _schedule();
     }
-    if (action == SettingsAction.sleepNow) _guard.sleep();
+    if (action == SettingsAction.sleepNow) _guard.dim();
     _pollNow();
     _refresh();
   }
@@ -395,7 +397,32 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-            if (_paused || _flash != null)
+            // paused badge stays in the corner so it doesn't cover the photo
+            if (_paused && !_guard.resting)
+              Positioned(
+                top: 16,
+                right: 16,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0x99000000),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.pause, size: 20, color: Colors.white),
+                          SizedBox(width: 6),
+                          Text('Paused', style: TextStyle(color: Colors.white, fontSize: 14)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_flash != null)
               Center(
                 child: IgnorePointer(
                   child: DecoratedBox(
@@ -405,13 +432,27 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(20),
-                      child: Icon(_flash ?? Icons.pause, size: 56, color: Colors.white),
+                      child: Icon(_flash, size: 56, color: Colors.white),
                     ),
                   ),
                 ),
               ),
-            if (_s.debug && !_guard.asleep)
-              Positioned(left: 8, right: 8, top: 8, child: IgnorePointer(child: _debugPanel())),
+            if (_s.debug && !_guard.resting)
+              Positioned(
+                left: 8,
+                right: _paused ? 150 : 8,
+                top: 8,
+                child: IgnorePointer(child: _debugPanel()),
+              ),
+            // dimmed: photo still shows at minimum backlight; a tap only wakes it
+            if (_guard.dimmed)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _guard.wake('tap'),
+                  child: const SizedBox.expand(),
+                ),
+              ),
             if (_guard.asleep)
               Positioned.fill(
                 child: GestureDetector(
