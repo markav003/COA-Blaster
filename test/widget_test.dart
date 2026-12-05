@@ -137,6 +137,7 @@ void main() {
         };
     expect(parseUpdate(doc('image/png'))!.fileId, 'f');
     expect(parseUpdate(doc('application/pdf'))!.fileId, isNull);
+    expect(parseUpdate(doc('image/svg+xml'))!.fileId, isNull);
     expect(parseUpdate(doc('image/png'))!.fromName, 'pal');
   });
 

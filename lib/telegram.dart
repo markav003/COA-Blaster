@@ -18,7 +18,10 @@ class TelegramError implements Exception {
 class TelegramClient {
   TelegramClient(this.token);
   final String token;
-  final _http = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  // one shared client; a new one per poll leaked a connection every 15 seconds
+  static final _http = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 15)
+    ..idleTimeout = const Duration(seconds: 30);
 
   Future<Map<String, dynamic>> call(String method, [Map<String, String>? query]) async {
     final req = await _http.getUrl(Uri.https('api.telegram.org', '/bot$token/$method', query));
@@ -90,6 +93,9 @@ class IncomingMsg {
   final String text;
 }
 
+// image formats the slideshow can actually draw
+const _showable = {'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'};
+
 // photos come in several sizes (take the largest); images sent "as a file" come as documents
 IncomingMsg? parseUpdate(Map<String, dynamic> u) {
   final m = u['message'];
@@ -108,7 +114,7 @@ IncomingMsg? parseUpdate(Map<String, dynamic> u) {
     final big = photo.last as Map;
     fileId = '${big['file_id']}';
     uniqueId = '${big['file_unique_id']}';
-  } else if (doc is Map && '${doc['mime_type']}'.startsWith('image/')) {
+  } else if (doc is Map && _showable.contains('${doc['mime_type']}'.toLowerCase())) {
     fileId = '${doc['file_id']}';
     uniqueId = '${doc['file_unique_id']}';
   }
@@ -133,6 +139,8 @@ class PhotoInbox {
 
   // settings and the frame both poll; only one may run at a time or messages get handled twice
   static bool _busy = false;
+  // update id -> failed attempts, so one bad message can't block the queue forever
+  static final Map<int, int> _failures = {};
 
   // returns the ids of photos that were added
   Future<List<String>> poll() async {
@@ -155,10 +163,22 @@ class PhotoInbox {
     final added = <String>[];
     for (final raw in j['result'] as List) {
       final u = raw as Map<String, dynamic>;
+      final id = (u['update_id'] as num).toInt();
       final m = parseUpdate(u);
-      // a failure below leaves the offset here, so the same message is retried next poll
-      if (m != null) await _handle(tg, m, added);
-      store.tgOffset = (u['update_id'] as num).toInt() + 1;
+      if (m != null) {
+        try {
+          await _handle(tg, m, added);
+        } catch (e) {
+          // leave the offset here so it's retried next poll, but give up after 3 tries
+          final tries = (_failures[id] ?? 0) + 1;
+          _failures[id] = tries;
+          if (tries < 3) rethrow;
+          _failures.remove(id);
+          log('skipped a message from ${m.fromName} after 3 failures: $e');
+          await tg.reply(m.chatId, "Sorry, I couldn't add that one. Try sending it as a normal photo.");
+        }
+      }
+      store.tgOffset = id + 1;
     }
     return added;
   }
@@ -182,13 +202,17 @@ class PhotoInbox {
     if (library.has(m.fileUniqueId!)) return;
     final f = await tg.call('getFile', {'file_id': m.fileId!});
     final path = '${(f['result'] as Map)['file_path']}';
+    // the file name comes from server data, so keep it to a safe id and a known extension
     final dot = path.lastIndexOf('.');
-    final ext = dot == -1 ? 'jpg' : path.substring(dot + 1).toLowerCase();
+    final rawExt = dot == -1 ? '' : path.substring(dot + 1).toLowerCase();
+    final ext = const {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'}.contains(rawExt) ? rawExt : 'jpg';
+    final safeId = m.fileUniqueId!.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
+    if (safeId.isEmpty) return;
     final bytes = await tg.download(path);
     await library.add(
       PhotoItem(
         id: m.fileUniqueId!,
-        file: '${m.fileUniqueId}.$ext',
+        file: '$safeId.$ext',
         fromId: m.fromId,
         fromName: m.fromName,
         caption: m.caption,
