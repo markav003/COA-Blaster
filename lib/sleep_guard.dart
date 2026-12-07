@@ -11,6 +11,16 @@ import 'store.dart';
 
 const _screen = MethodChannel('coa/screen');
 
+// start and end are minutes after midnight; a window like 23:00-07:00 wraps past midnight
+bool inQuietHours(DateTime now, int start, int end) {
+  if (start == end) return false;
+  final m = now.hour * 60 + now.minute;
+  return start < end ? (m >= start && m < end) : (m >= start || m < end);
+}
+
+// after a tap during quiet hours, how long it stays on before going dark again
+const _quietTapSeconds = 60;
+
 class SleepGuard {
   SleepGuard({
     required this.onSleep,
@@ -35,6 +45,8 @@ class SleepGuard {
   Timer? _timer;
   bool asleep = false;
   bool dimmed = false;
+  // inside the quiet hours window: camera off, motion ignored
+  bool quiet = false;
   // true while settings are open so the wall doesn't sleep under them
   bool suspended = false;
   DateTime _lastActivity = DateTime.now();
@@ -58,6 +70,10 @@ class SleepGuard {
   Future<void> apply() async {
     final s = _store;
     if (s == null) return;
+    if (quiet) {
+      await _motion?.stop();
+      return;
+    }
     if (!s.motionSleep || _neverRests) {
       if (_motion != null) {
         await _motion!.stop();
@@ -125,6 +141,11 @@ class SleepGuard {
   String get debugLine {
     final m = _motion;
     final s = _store;
+    if (quiet && s != null) {
+      final h = (s.quietEnd ~/ 60).toString().padLeft(2, '0');
+      final mm = (s.quietEnd % 60).toString().padLeft(2, '0');
+      return 'quiet hours until $h:$mm, motion ignored';
+    }
     if (s != null && _neverRests) return 'dim and off are both set to never';
     if (m == null || s == null || !s.motionSleep) return 'motion sleep off';
     if (!m.running) return 'motion: ${m.status}';
@@ -140,7 +161,24 @@ class SleepGuard {
 
   void _check() {
     final s = _store;
-    if (asleep || suspended || s == null || !s.motionSleep) return;
+    if (s == null || suspended) return;
+    final now0 = DateTime.now();
+    final q = s.quietEnabled && inQuietHours(now0, s.quietStart, s.quietEnd);
+    if (q != quiet) {
+      quiet = q;
+      if (q) {
+        _enterQuiet();
+      } else {
+        _exitQuiet();
+      }
+      return;
+    }
+    if (quiet) {
+      // a tap woke it on purpose; go dark again once it's left alone
+      if (!asleep && now0.difference(_lastActivity).inSeconds >= _quietTapSeconds) sleep();
+      return;
+    }
+    if (asleep || !s.motionSleep) return;
     if (!(_motion?.running ?? false)) return;
     final now = DateTime.now();
     final idle = now.difference(_lastActivity).inSeconds;
@@ -159,6 +197,29 @@ class SleepGuard {
       // dimming set to never: skip straight to dark, counted from the last motion
       sleep();
     }
+  }
+
+  void _enterQuiet() {
+    onLog('quiet hours: screen off, motion ignored');
+    _motion?.stop();
+    sleep();
+  }
+
+  Future<void> _exitQuiet() async {
+    final s = _store!;
+    onLog('quiet hours over');
+    _lastActivity = DateTime.now();
+    if (!s.motionSleep || _neverRests) {
+      // nothing would wake it later, so come back fully on
+      wake('quiet hours over');
+    } else if (twoStage && s.photoDimAfterSec > 0 && asleep) {
+      // photo mode comes back dimmed; motion brings it the rest of the way
+      asleep = false;
+      dimmed = true;
+      _dimmedAt = DateTime.now();
+      onWake();
+    }
+    await apply();
   }
 
   void _onMotion() {

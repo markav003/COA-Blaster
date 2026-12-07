@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tiktok_wall_art/config.dart';
 import 'package:tiktok_wall_art/motion.dart';
 import 'package:tiktok_wall_art/photos.dart';
+import 'package:tiktok_wall_art/sleep_guard.dart';
 import 'package:tiktok_wall_art/telegram.dart';
 import 'package:tiktok_wall_art/pool.dart';
 
@@ -154,6 +155,24 @@ void main() {
     expect(back.id, 'u2');
     expect(back.hidden, isTrue);
     expect(back.fromName, 'Mark');
+  });
+
+  test('quiet hours wrap past midnight', () {
+    DateTime at(int h, int m) => DateTime(2026, 12, 6, h, m);
+    const start = 23 * 60, end = 7 * 60;
+    expect(inQuietHours(at(23, 0), start, end), isTrue);
+    expect(inQuietHours(at(2, 30), start, end), isTrue);
+    expect(inQuietHours(at(6, 59), start, end), isTrue);
+    expect(inQuietHours(at(7, 0), start, end), isFalse);
+    expect(inQuietHours(at(12, 0), start, end), isFalse);
+    expect(inQuietHours(at(22, 59), start, end), isFalse);
+  });
+
+  test('quiet hours inside one day, and an empty window', () {
+    DateTime at(int h, int m) => DateTime(2026, 12, 6, h, m);
+    expect(inQuietHours(at(13, 0), 12 * 60, 14 * 60), isTrue);
+    expect(inQuietHours(at(14, 0), 12 * 60, 14 * 60), isFalse);
+    expect(inQuietHours(at(3, 0), 600, 600), isFalse);
   });
 
   test('account input parsing', () {

@@ -91,6 +91,14 @@ class Store {
   int get offAfterSec => _p.getInt('offAfterSec') ?? 300;
   set offAfterSec(int v) => _p.setInt('offAfterSec', v);
 
+  // nightly window where the screen stays off and motion is ignored; minutes after midnight
+  bool get quietEnabled => _p.getBool('quietEnabled') ?? false;
+  set quietEnabled(bool v) => _p.setBool('quietEnabled', v);
+  int get quietStart => _p.getInt('quietStart') ?? 23 * 60;
+  set quietStart(int v) => _p.setInt('quietStart', v);
+  int get quietEnd => _p.getInt('quietEnd') ?? 7 * 60;
+  set quietEnd(int v) => _p.setInt('quietEnd', v);
+
   // high, medium, low
   String get sensitivity => _p.getString('sensitivity') ?? 'medium';
   set sensitivity(String v) => _p.setString('sensitivity', v);

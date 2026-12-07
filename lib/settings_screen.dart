@@ -425,6 +425,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     DropdownMenuItem(value: 1800, child: Text('30 min')),
   ];
 
+  String _clock(int minutes) => TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60).format(context);
+
+  Future<void> _pickTime(int current, void Function(int) save) async {
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: current ~/ 60, minute: current % 60),
+    );
+    if (t != null) setState(() => save(t.hour * 60 + t.minute));
+  }
+
   List<Widget> _sleepSection() {
     // photo mode dims first, then goes dark; tiktok goes straight to dark
     final photos = _s.mode == 'photos';
@@ -496,6 +506,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onChanged: _s.motionSleep ? (v) => setState(() => _s.sensitivity = v ?? 'medium') : null,
         ),
       ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Quiet hours'),
+        subtitle: Text('Screen stays off and motion is ignored, so a late-night walk past '
+            "doesn't light it up. A tap still wakes it for a minute. "
+            '${photos ? 'Afterwards it comes back dimmed.' : 'Afterwards motion wakes it again.'}'),
+        value: _s.quietEnabled,
+        onChanged: (v) => setState(() => _s.quietEnabled = v),
+      ),
+      if (_s.quietEnabled)
+        Row(
+          children: [
+            const Text('From'),
+            TextButton(
+              onPressed: () => _pickTime(_s.quietStart, (m) => _s.quietStart = m),
+              child: Text(_clock(_s.quietStart)),
+            ),
+            const SizedBox(width: 16),
+            const Text('until'),
+            TextButton(
+              onPressed: () => _pickTime(_s.quietEnd, (m) => _s.quietEnd = m),
+              child: Text(_clock(_s.quietEnd)),
+            ),
+          ],
+        ),
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton(

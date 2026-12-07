@@ -41,7 +41,10 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
   late final SleepGuard _guard = SleepGuard(
     twoStage: true,
     onSleep: () => _advance?.cancel(),
-    onWake: _schedule,
+    onWake: () {
+      _schedule();
+      _refresh();
+    },
     onLog: _say,
     onTick: () {
       if (widget.store.debug) _refresh();
