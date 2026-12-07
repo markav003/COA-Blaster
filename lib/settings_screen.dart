@@ -409,6 +409,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
   }
 
+  // photo timers also allow never (stored as 0)
+  static const _delaysOrNever = <DropdownMenuItem<int>>[
+    DropdownMenuItem(value: 0, child: Text('Never')),
+    ..._delays,
+  ];
+
   static const _delays = <DropdownMenuItem<int>>[
     DropdownMenuItem(value: 30, child: Text('30 s')),
     DropdownMenuItem(value: 60, child: Text('1 min')),
@@ -422,6 +428,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<Widget> _sleepSection() {
     // photo mode dims first, then goes dark; tiktok goes straight to dark
     final photos = _s.mode == 'photos';
+    final neverRests = photos && _s.photoDimAfterSec == 0 && _s.offAfterSec == 0;
     return [
       _heading('Sleep and wake'),
       SwitchListTile(
@@ -435,28 +442,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
         value: _s.motionSleep,
         onChanged: (v) => setState(() => _s.motionSleep = v),
       ),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        enabled: _s.motionSleep,
-        title: Text(photos ? 'Dim after no motion for' : 'Sleep after no motion for'),
-        trailing: DropdownButton<int>(
-          value: _s.sleepAfterSec,
-          items: _delays,
-          onChanged: _s.motionSleep ? (v) => setState(() => _s.sleepAfterSec = v ?? 300) : null,
-        ),
-      ),
-      if (photos)
+      if (!photos)
         ListTile(
           contentPadding: EdgeInsets.zero,
           enabled: _s.motionSleep,
-          title: const Text('Then turn the screen off after'),
-          subtitle: const Text('How long it stays dimmed before going fully dark'),
+          title: const Text('Sleep after no motion for'),
+          trailing: DropdownButton<int>(
+            value: _s.sleepAfterSec,
+            items: _delays,
+            onChanged: _s.motionSleep ? (v) => setState(() => _s.sleepAfterSec = v ?? 300) : null,
+          ),
+        ),
+      if (photos) ...[
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          enabled: _s.motionSleep,
+          title: const Text('Dim after no motion for'),
+          trailing: DropdownButton<int>(
+            value: _s.photoDimAfterSec,
+            items: _delaysOrNever,
+            onChanged:
+                _s.motionSleep ? (v) => setState(() => _s.photoDimAfterSec = v ?? 300) : null,
+          ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          enabled: _s.motionSleep,
+          title: Text(_s.photoDimAfterSec == 0
+              ? 'Turn the screen off after no motion for'
+              : 'Then turn the screen off after'),
+          subtitle: Text(_s.photoDimAfterSec == 0
+              ? 'Dimming is off, so this counts from the last motion'
+              : 'How long it stays dimmed before going fully dark'),
           trailing: DropdownButton<int>(
             value: _s.offAfterSec,
-            items: _delays,
+            items: _delaysOrNever,
             onChanged: _s.motionSleep ? (v) => setState(() => _s.offAfterSec = v ?? 300) : null,
           ),
         ),
+      ],
       ListTile(
         contentPadding: EdgeInsets.zero,
         enabled: _s.motionSleep,
@@ -475,8 +499,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton(
-          onPressed: _s.motionSleep ? () => _close(SettingsAction.sleepNow) : null,
-          child: Text(photos ? 'Test: dim now' : 'Test: sleep now'),
+          onPressed: _s.motionSleep && !neverRests ? () => _close(SettingsAction.sleepNow) : null,
+          child: Text(!photos
+              ? 'Test: sleep now'
+              : _s.photoDimAfterSec == 0
+                  ? 'Test: turn off now'
+                  : 'Test: dim now'),
         ),
       ),
     ];

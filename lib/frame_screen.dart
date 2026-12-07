@@ -251,7 +251,13 @@ class _FrameScreenState extends State<FrameScreen> with WidgetsBindingObserver {
     } else {
       _schedule();
     }
-    if (action == SettingsAction.sleepNow) _guard.dim();
+    if (action == SettingsAction.sleepNow) {
+      if (_s.photoDimAfterSec == 0) {
+        _guard.sleep();
+      } else {
+        _guard.dim();
+      }
+    }
     _pollNow();
     _refresh();
   }

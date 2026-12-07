@@ -82,7 +82,12 @@ class Store {
   int get sleepAfterSec => _p.getInt('sleepAfterSec') ?? 300;
   set sleepAfterSec(int v) => _p.setInt('sleepAfterSec', v);
 
-  // photo mode only: how long the dimmed stage lasts before the screen goes fully dark
+  // photo mode's first stage, kept apart from tiktok's timer; 0 means never.
+  // falls back to the shared delay so an existing setup keeps its value
+  int get photoDimAfterSec => _p.getInt('photoDimAfterSec') ?? sleepAfterSec;
+  set photoDimAfterSec(int v) => _p.setInt('photoDimAfterSec', v);
+
+  // photo mode only: how long the dimmed stage lasts before the screen goes fully dark; 0 means never
   int get offAfterSec => _p.getInt('offAfterSec') ?? 300;
   set offAfterSec(int v) => _p.setInt('offAfterSec', v);
 

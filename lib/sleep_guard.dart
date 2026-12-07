@@ -49,10 +49,16 @@ class SleepGuard {
     apply();
   }
 
+  // photo mode with both stages set to never has nothing to do, so the camera can rest
+  bool get _neverRests {
+    final s = _store;
+    return s != null && twoStage && s.photoDimAfterSec == 0 && s.offAfterSec == 0;
+  }
+
   Future<void> apply() async {
     final s = _store;
     if (s == null) return;
-    if (!s.motionSleep) {
+    if (!s.motionSleep || _neverRests) {
       if (_motion != null) {
         await _motion!.stop();
         _motion = null;
@@ -119,10 +125,14 @@ class SleepGuard {
   String get debugLine {
     final m = _motion;
     final s = _store;
+    if (s != null && _neverRests) return 'dim and off are both set to never';
     if (m == null || s == null || !s.motionSleep) return 'motion sleep off';
     if (!m.running) return 'motion: ${m.status}';
+    String secs(int v) => v == 0 ? 'never' : '${v}s';
     final stage = twoStage
-        ? 'dims at ${s.sleepAfterSec}s, off ${s.offAfterSec}s after that'
+        ? (s.photoDimAfterSec == 0
+            ? 'no dimming, off at ${secs(s.offAfterSec)}'
+            : 'dims at ${secs(s.photoDimAfterSec)}, off ${secs(s.offAfterSec)} after that')
         : 'sleeps at ${s.sleepAfterSec}s';
     return 'motion ${m.lastScore.toStringAsFixed(1)}% (wakes over ${m.threshold}%)  '
         'idle ${DateTime.now().difference(_lastActivity).inSeconds}s, $stage';
@@ -133,12 +143,21 @@ class SleepGuard {
     if (asleep || suspended || s == null || !s.motionSleep) return;
     if (!(_motion?.running ?? false)) return;
     final now = DateTime.now();
-    if (dimmed) {
-      if (now.difference(_dimmedAt).inSeconds >= s.offAfterSec) sleep();
+    final idle = now.difference(_lastActivity).inSeconds;
+    if (!twoStage) {
+      if (idle >= s.sleepAfterSec) sleep();
       return;
     }
-    if (now.difference(_lastActivity).inSeconds >= s.sleepAfterSec) {
-      twoStage ? dim() : sleep();
+    final dimAfter = s.photoDimAfterSec;
+    final offAfter = s.offAfterSec;
+    if (dimmed) {
+      // off set to never: stay dimmed until someone comes by
+      if (offAfter > 0 && now.difference(_dimmedAt).inSeconds >= offAfter) sleep();
+    } else if (dimAfter > 0) {
+      if (idle >= dimAfter) dim();
+    } else if (offAfter > 0 && idle >= offAfter) {
+      // dimming set to never: skip straight to dark, counted from the last motion
+      sleep();
     }
   }
 
