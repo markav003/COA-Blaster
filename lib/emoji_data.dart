@@ -1,6 +1,6 @@
 // Programmer: Mark Antonov
 // Date: 12/03/2026
-// description: emoji sets for photo reactions (kept to emoji 13.1 so android 12 on the tablet can draw them)
+// description: emoji sets for photo reactions (kept to emoji 13.1 so older android 12 tablets can draw them)
 
 const defaultQuickReactions = ['❤️', '👍', '👎', '😂', '😮', '😢', '🔥', '👏'];
 

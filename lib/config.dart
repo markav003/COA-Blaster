@@ -25,9 +25,6 @@ const hostBaseUrl = 'https://wallart.local/';
 const desktopUa =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-const mobileUa =
-    'Mozilla/5.0 (Linux; Android 12; tablet) AppleWebKit/537.36 '
-    '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 String playerUrl(String id, {required bool muted}) {
   final q = <String, String>{

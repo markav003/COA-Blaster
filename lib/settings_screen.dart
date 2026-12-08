@@ -392,7 +392,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         controller: _wallName,
         decoration: const InputDecoration(
           labelText: 'Name on reactions',
-          hintText: "e.g. Mark's wall (default: the wall)",
+          hintText: 'e.g. the living room wall (default: the wall)',
         ),
         onChanged: (v) => _s.wallName = v.trim(),
       ),

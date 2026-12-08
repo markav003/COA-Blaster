@@ -108,7 +108,7 @@ void main() {
     final m = parseUpdate({
       'update_id': 10,
       'message': {
-        'from': {'id': 42, 'first_name': 'Mark', 'last_name': 'A'},
+        'from': {'id': 42, 'first_name': 'Alex', 'last_name': 'B'},
         'chat': {'id': 42},
         'message_id': 99,
         'caption': 'beach day',
@@ -121,7 +121,7 @@ void main() {
     expect(m.updateId, 10);
     expect(m.messageId, 99);
     expect(m.fromId, 42);
-    expect(m.fromName, 'Mark A');
+    expect(m.fromName, 'Alex B');
     expect(m.fileId, 'big');
     expect(m.fileUniqueId, 'u2');
     expect(m.caption, 'beach day');
@@ -148,13 +148,13 @@ void main() {
 
   test('photo items survive a save and load', () {
     final p = PhotoItem(
-        id: 'u2', file: 'u2.jpg', fromId: 42, fromName: 'Mark', addedAt: 5, hidden: true, chatId: 42, messageId: 99);
+        id: 'u2', file: 'u2.jpg', fromId: 42, fromName: 'Alex', addedAt: 5, hidden: true, chatId: 42, messageId: 99);
     final back = PhotoItem.fromJson(p.toJson());
     expect(back.messageId, 99);
     expect(back.chatId, 42);
     expect(back.id, 'u2');
     expect(back.hidden, isTrue);
-    expect(back.fromName, 'Mark');
+    expect(back.fromName, 'Alex');
   });
 
   test('quiet hours wrap past midnight', () {

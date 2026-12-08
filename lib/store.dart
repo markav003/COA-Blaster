@@ -133,7 +133,7 @@ class Store {
     return _p.setStringList('recentReactions', list);
   }
 
-  // how the wall signs reactions, e.g. "Mark's wall"
+  // how the wall signs reactions, e.g. "the living room wall"
   String get wallName => _p.getString('wallName') ?? '';
   set wallName(String v) => _p.setString('wallName', v);
 
